@@ -434,6 +434,7 @@ export default function ParticipantProfile() {
 				<InfoCard
 					icon={User}
 					label="Personal"
+					editTo={`/validator/requests/${general.id}/edit-info${paramsSuffix}`}
 					items={[
 						{ label: 'Gender', value: general.gender },
 						{
@@ -463,6 +464,7 @@ export default function ParticipantProfile() {
 				<InfoCard
 					icon={Briefcase}
 					label="Professional"
+					editTo={`/validator/requests/${general.id}/edit-info${paramsSuffix}`}
 					items={[
 						{ label: 'Organization', value: professional.organization },
 						{ label: 'Job Title', value: professional.jobTitle },
@@ -591,19 +593,36 @@ function InfoCard({
 	icon: Icon,
 	label,
 	items,
+	editTo,
 }: {
 	icon: React.ElementType
 	label: string
 	items: { label: string; value: string }[]
+	editTo?: string
 }) {
 	return (
 		<Card className="transition-shadow hover:shadow-md">
 			<CardContent className="p-4">
-				<div className="mb-3 flex items-center gap-2">
-					<div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100">
-						<Icon className="h-4 w-4 text-slate-600" />
+				<div className="mb-3 flex items-center justify-between">
+					<div className="flex items-center gap-2">
+						<div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100">
+							<Icon className="h-4 w-4 text-slate-600" />
+						</div>
+						<span className="font-semibold text-slate-700">{label}</span>
 					</div>
-					<span className="font-semibold text-slate-700">{label}</span>
+					{editTo && (
+						<Button
+							size="sm"
+							variant="outline"
+							className="h-7 px-2"
+							title={`Edit ${label} Info`}
+							asChild
+						>
+							<Link to={editTo} aria-label={`Edit ${label} Info`}>
+								<Edit2Icon className="h-3.5 w-3.5" />
+							</Link>
+						</Button>
+					)}
 				</div>
 				<div className="space-y-2">
 					{items.map(item => (
