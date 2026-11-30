@@ -98,11 +98,12 @@ export async function getExportPhotos(participants: ExportParticipant[]) {
 export function backToParticipantList(
 	request: Request,
 	toast: { title: string; description: string },
+	listPath = '/admin/participants',
 ) {
 	const url = new URL(request.url)
 	url.searchParams.delete('selectedIds')
 	const query = url.searchParams.toString()
-	return redirectWithToast(`/admin/participants${query ? `?${query}` : ''}`, {
+	return redirectWithToast(`${listPath}${query ? `?${query}` : ''}`, {
 		type: 'error',
 		...toast,
 	})

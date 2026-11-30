@@ -13,6 +13,7 @@ import {
 	EyeIcon,
 	PrinterIcon,
 	RefreshCw,
+	Undo2,
 	User,
 } from 'lucide-react'
 import { DocumentPreview } from '~/components/document-preview'
@@ -26,6 +27,7 @@ import {
 	requireUserWithRoles,
 } from '~/utils/auth.server'
 import { prisma } from '~/utils/db.server'
+import { findUndoableExports } from '~/utils/printer-requests.server'
 import { upcomingSteps } from '~/utils/upcoming-steps.server'
 import { getParticipantDocumentFileSrc, invariantResponse } from '~/utils/misc'
 import { getSetting, SettingKeys } from '~/utils/settings.server'
@@ -225,6 +227,9 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
 		status: participant.status,
 		reprintCount: participant.reprintCount,
 		maxReprints,
+		// Marked as Printed by an export, and nothing has happened since.
+		canUndoExport:
+			(await findUndoableExports({ id: participant.id }, user.id)).length > 0,
 		upcoming: await upcomingSteps(participant.step),
 		nextStep: {
 			name: participant.step.name,
@@ -246,6 +251,7 @@ export default function PrinterParticipantProfile() {
 		status,
 		reprintCount,
 		maxReprints,
+		canUndoExport,
 		upcoming,
 		nextStep,
 	} = useLoaderData<typeof loader>()
@@ -385,6 +391,19 @@ export default function PrinterParticipantProfile() {
 												Reprint Limit Reached ({reprintCount}/{maxReprints})
 											</span>
 										)}
+									</Button>
+								)}
+								{canUndoExport && (
+									<Button size="sm" variant="outline" asChild>
+										<Link
+											to={`/printer/requests/undo-export?${new URLSearchParams([
+												...searchParams,
+												['participantId', general.id],
+											])}`}
+										>
+											<Undo2 className="mr-1.5 h-4 w-4" />
+											Back to awaiting print
+										</Link>
 									</Button>
 								)}
 							</div>

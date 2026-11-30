@@ -1,101 +1,57 @@
-import { Action, type Prisma } from '@prisma/client'
+import { type Prisma } from '@prisma/client'
 import { json, LoaderFunctionArgs } from '@remix-run/node'
 import {
 	Link,
 	Outlet,
 	useLoaderData,
 	useLocation,
+	useRevalidator,
 	useSearchParams,
 } from '@remix-run/react'
-import {
-	format,
-	isToday,
-	startOfDay,
-	startOfMonth,
-	startOfWeek,
-	subDays,
-} from 'date-fns'
-import { EyeIcon, ImageIcon } from 'lucide-react'
+import { format, isToday } from 'date-fns'
+import { ChevronDown, EyeIcon, ImageIcon } from 'lucide-react'
 import { DataList } from '~/components/data-list'
 import { ErrorDisplay, GeneralErrorBoundary } from '~/components/error-boundary'
 import { SearchBar } from '~/components/search-bar'
 
 import { Badge } from '~/components/ui/badge'
+import { Button } from '~/components/ui/button'
 import {
-	getUserAccessibleStepInfo,
-	requireUserWithRoles,
-} from '~/utils/auth.server'
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
+	DropdownMenuTrigger,
+} from '~/components/ui/dropdown-menu'
+import { Icon } from '~/components/ui/icon'
+import { requireUserWithRoles } from '~/utils/auth.server'
 import { getCachedCountries } from '~/utils/cache.server'
 import {
 	buildFilteredWhere,
 	filterAndPaginate,
 	prisma,
-	type FilterField,
-	type SearchField,
 } from '~/utils/db.server'
+import {
+	printerFilterFields,
+	printerRequestsScope,
+	printerSearchFields,
+} from '~/utils/printer-requests.server'
 import { getSetting, SettingKeys } from '~/utils/settings.server'
 import { calculateSlaStatus } from '~/utils/sla'
-import { ISSUED_STATUSES, REPRINT_REMARK_PREFIX } from '~/utils/badge-status'
+import { REPRINT_REMARK_PREFIX } from '~/utils/badge-status'
 
 export async function loader({ request }: LoaderFunctionArgs) {
 	const user = await requireUserWithRoles(request, ['printer'])
 
-	// Get step IDs and participant type IDs the user has access to via UserEventAccess
-	const {
-		stepIds: accessibleStepIds,
-		participantTypeIds: accessibleParticipantTypeIds,
-	} = await getUserAccessibleStepInfo(user.id, ['printer'])
-
 	const url = new URL(request.url)
-	const statusFilter = parseStatusFilter(url.searchParams.get('status'))
-	const reprintedFilter = url.searchParams.get('reprinted')
-
-	// Show participants at printer steps OR already PRINTED participants from those steps
-	// Also filter by participant type for defense-in-depth
-	const stepFilter: Prisma.ParticipantWhereInput = {
-		deletedAt: null,
-		participantTypeId: { in: accessibleParticipantTypeIds },
-		OR: [
-			{ stepId: { in: accessibleStepIds } },
-			{
-				status: { in: [...ISSUED_STATUSES] },
-				approvals: {
-					some: { action: Action.PRINT, stepId: { in: accessibleStepIds } },
-				},
-			},
-		],
-	}
-
-	// Printed: list the prints (in the window, if any), latest first, one row
-	// per person. With a window, First print / Reprint is about those prints;
-	// otherwise it's about the badge (reprinted at some point or not).
-	const window = statusFilter.kind === 'printed' ? statusFilter.window : null
-	const prints =
-		statusFilter.kind === 'printed'
-			? await prisma.approval.findMany({
-					where: {
-						action: Action.PRINT,
-						stepId: { in: accessibleStepIds },
-						...(window && { createdAt: window }),
-						...(window &&
-							reprintedFilter === 'yes' && {
-								remarks: { startsWith: REPRINT_REMARK_PREFIX },
-							}),
-						...(window &&
-							reprintedFilter === 'no' && {
-								NOT: { remarks: { startsWith: REPRINT_REMARK_PREFIX } },
-							}),
-					},
-					orderBy: { createdAt: 'desc' },
-					distinct: ['participantId'],
-					select: {
-						participantId: true,
-						createdAt: true,
-						remarks: true,
-						user: { select: { name: true, username: true } },
-					},
-				})
-			: null
+	const { stepFilter, prints, where } = await printerRequestsScope(
+		request,
+		user.id,
+	)
 	const printById = new Map(
 		prints?.map(a => [
 			a.participantId,
@@ -107,47 +63,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		]),
 	)
 
-	const conditions: Prisma.ParticipantWhereInput[] = [stepFilter]
-	if (statusFilter.kind === 'awaiting') {
-		// Bypassed people at a print step are waiting to be printed too.
-		conditions.push({
-			stepId: { in: accessibleStepIds },
-			status: { notIn: [...ISSUED_STATUSES] },
-		})
-	}
-	if (prints) {
-		conditions.push({
-			status: { in: [...ISSUED_STATUSES] },
-			id: { in: prints.map(a => a.participantId) },
-		})
-	}
-	if (!window) {
-		if (reprintedFilter === 'no') conditions.push({ reprintCount: 0 })
-		if (reprintedFilter === 'yes') conditions.push({ reprintCount: { gt: 0 } })
-	}
-
 	const listArgs = {
 		request,
 		model: prisma.participant,
-		searchFields: [
-			'email',
-			'organization',
-			'registrationCode',
-			'firstName',
-			'familyName',
-			{ tenant: 'name' },
-			{ event: 'name' },
-			{ participantType: 'name' },
-			{ country: 'name' },
-		] as SearchField[],
-		filterFields: [
-			'participantTypeId',
-			'countryId',
-			'organization',
-			{ field: 'attendClosedSession', isBoolean: true },
-		] as FilterField[],
+		searchFields: printerSearchFields,
+		filterFields: printerFilterFields,
 		orderBy: [{ createdAt: 'desc' as const }],
-		where: { AND: conditions },
+		where,
 		select: {
 			id: true,
 			email: true,
@@ -272,7 +194,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		participantTypes,
 		organizations: organizations.map(o => o.organization),
 		countries,
-		printed: statusFilter.kind === 'printed',
+		printed: prints !== null,
 	} as const)
 }
 
@@ -290,16 +212,38 @@ export default function PrinterRequestsRoute() {
 	const location = useLocation()
 	const [searchParams] = useSearchParams()
 	const paramsSuffix = searchParams.size ? '?' + searchParams.toString() : ''
+	const revalidator = useRevalidator()
+	// An export marks the awaiting participants in it as printed, but a file
+	// download doesn't reload the page, so refresh the list shortly after.
+	const refreshAfterExport = () => {
+		setTimeout(() => revalidator.revalidate(), 3000)
+		setTimeout(() => revalidator.revalidate(), 15000)
+	}
 
 	// Check if we're on a detail page route - if so, only render Outlet
 	const isDetailRoute =
 		location.pathname !== '/printer/requests' &&
 		!location.pathname.endsWith('/badge') &&
 		!location.pathname.endsWith('/print') &&
-		!location.pathname.endsWith('/reprint')
+		!location.pathname.endsWith('/reprint') &&
+		!location.pathname.endsWith('/undo-export')
 
 	if (isDetailRoute) {
 		return <Outlet />
+	}
+
+	// Exports cover everyone matching the current search and filters, on every
+	// page; paging itself is not part of what is exported.
+	const nothingToExport = data.participants.length === 0
+	const buildExportUrl = (
+		basePath: string,
+		extra: Record<string, string> = {},
+	) => {
+		const params = new URLSearchParams(searchParams)
+		params.delete('page')
+		params.delete('pageSize')
+		for (const [key, value] of Object.entries(extra)) params.set(key, value)
+		return `${basePath}${params.size ? '?' + params.toString() : ''}`
 	}
 
 	return (
@@ -386,6 +330,76 @@ export default function PrinterRequestsRoute() {
 								],
 							},
 						]}
+						renderExtra={
+							<DropdownMenu>
+								<DropdownMenuTrigger asChild>
+									<Button size="sm" className="gap-1">
+										<Icon name="download" size="sm" />
+										Export
+										<ChevronDown className="h-4 w-4" />
+									</Button>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="end" className="w-64">
+									<DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+										Exporting marks the participants awaiting print in the file
+										as Printed and emails them that their badge is ready.
+									</DropdownMenuLabel>
+									<DropdownMenuSeparator />
+									<DropdownMenuSub>
+										<DropdownMenuSubTrigger disabled={nothingToExport}>
+											Excel
+										</DropdownMenuSubTrigger>
+										<DropdownMenuSubContent>
+											<DropdownMenuItem asChild>
+												<a
+													onClick={refreshAfterExport}
+													href={buildExportUrl(
+														'/printer/resources/participants-screening',
+													)}
+												>
+													One file, everyone on one sheet
+												</a>
+											</DropdownMenuItem>
+											<DropdownMenuItem asChild>
+												<a
+													onClick={refreshAfterExport}
+													href={buildExportUrl(
+														'/printer/resources/participants-screening',
+														{ files: 'separate' },
+													)}
+												>
+													A file per organisation (ZIP)
+												</a>
+											</DropdownMenuItem>
+										</DropdownMenuSubContent>
+									</DropdownMenuSub>
+									<DropdownMenuItem asChild disabled={nothingToExport}>
+										<a
+											onClick={refreshAfterExport}
+											href={buildExportUrl(
+												'/printer/resources/participants-vip',
+											)}
+										>
+											Word
+										</a>
+									</DropdownMenuItem>
+									<DropdownMenuItem asChild disabled={nothingToExport}>
+										<a
+											onClick={refreshAfterExport}
+											href={buildExportUrl('/printer/resources/photos')}
+										>
+											Photos
+										</a>
+									</DropdownMenuItem>
+									<DropdownMenuSeparator />
+									<DropdownMenuItem asChild>
+										<Link to={`/printer/requests/undo-export${paramsSuffix}`}>
+											Undo export
+										</Link>
+									</DropdownMenuItem>
+								</DropdownMenuContent>
+							</DropdownMenu>
+						}
 					/>
 				</div>
 
@@ -549,41 +563,6 @@ export default function PrinterRequestsRoute() {
 			<Outlet />
 		</div>
 	)
-}
-
-/**
- * The Status filter: awaiting print, or printed in a window (null for any
- * time). Old INPROGRESS / BYPASSED / PRINTED links still work.
- */
-function parseStatusFilter(
-	value: string | null,
-):
-	| { kind: 'all' }
-	| { kind: 'awaiting' }
-	| { kind: 'printed'; window: { gte: Date; lt?: Date } | null } {
-	const today = startOfDay(new Date())
-	switch (value) {
-		case 'awaiting':
-		case 'INPROGRESS':
-		case 'BYPASSED':
-			return { kind: 'awaiting' }
-		case 'printed':
-		case 'PRINTED':
-			return { kind: 'printed', window: null }
-		case 'printed-today':
-			return { kind: 'printed', window: { gte: today } }
-		case 'printed-yesterday':
-			return { kind: 'printed', window: { gte: subDays(today, 1), lt: today } }
-		case 'printed-week':
-			return {
-				kind: 'printed',
-				window: { gte: startOfWeek(today, { weekStartsOn: 1 }) },
-			}
-		case 'printed-month':
-			return { kind: 'printed', window: { gte: startOfMonth(today) } }
-		default:
-			return { kind: 'all' }
-	}
 }
 
 /**
