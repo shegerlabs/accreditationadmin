@@ -99,7 +99,7 @@ export default function UndoExportDialog() {
 						{count === 0
 							? single
 								? 'This participant was not marked as Printed by an export, or something has happened to them since.'
-								: 'Nobody in the current list was marked as Printed by an export. Set the Status filter to the exported batch (for example "Printed today") and try again.'
+								: 'Nobody in the current list was marked as Printed by an export. Set the Status filter to Printed, or All, and try again.'
 							: single
 								? 'This participant was marked as Printed by an export. Put them back to awaiting print?'
 								: `${count} ${count === 1 ? 'participant' : 'participants'} in the current list ${count === 1 ? 'was' : 'were'} marked as Printed by an export. Put ${count === 1 ? 'them' : 'all of them'} back to awaiting print?`}

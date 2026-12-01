@@ -67,7 +67,7 @@ function zipResponse(
  * Whether the export link carries no search, filter or ticked rows, so the
  * file is the whole list. Anything in the query string narrows the list,
  * except paging, the download's own `files` option and the filters' "show
- * everything" values.
+ * everything" values (the printer's Status filter spells its one `any`).
  */
 function isUnfiltered(url: URL) {
 	const notFilters = ['files', 'page', 'pageSize']
@@ -76,6 +76,7 @@ function isUnfiltered(url: URL) {
 			notFilters.includes(name) ||
 			value === '' ||
 			value === 'all' ||
+			(name === 'status' && value === 'any') ||
 			(name === 'deleted' && value === 'active'),
 	)
 }

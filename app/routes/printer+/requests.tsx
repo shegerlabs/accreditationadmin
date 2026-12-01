@@ -29,7 +29,6 @@ import {
 } from '~/components/ui/dropdown-menu'
 import { Icon } from '~/components/ui/icon'
 import { requireUserWithRoles } from '~/utils/auth.server'
-import { getCachedCountries } from '~/utils/cache.server'
 import {
 	buildFilteredWhere,
 	filterAndPaginate,
@@ -173,8 +172,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		},
 	})
 
-	const countries = await getCachedCountries()
-
 	return json({
 		status: 'idle',
 		participants: filteredParticipants,
@@ -183,7 +180,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		defaultPageSize,
 		pageSizeOptions,
 		participantTypes,
-		countries,
 		printed: prints !== null,
 	} as const)
 }
@@ -196,7 +192,6 @@ export default function PrinterRequestsRoute() {
 		defaultPageSize,
 		pageSizeOptions,
 		participantTypes,
-		countries,
 	} = data
 	const location = useLocation()
 	const [searchParams] = useSearchParams()
@@ -225,6 +220,8 @@ export default function PrinterRequestsRoute() {
 		const params = new URLSearchParams(searchParams)
 		params.delete('page')
 		params.delete('pageSize')
+		// Spell out the list's default status, so the export says what it covers.
+		if (!params.get('status')) params.set('status', 'awaiting')
 		for (const [key, value] of Object.entries(extra)) params.set(key, value)
 		return `${basePath}${params.size ? '?' + params.toString() : ''}`
 	}
@@ -239,20 +236,17 @@ export default function PrinterRequestsRoute() {
 						action="/printer/requests"
 						autoSubmit={true}
 						showAddButton={false}
-						filterDisplay="popover"
+						filterDisplay="inline"
 						filters={[
 							{
 								name: 'status',
 								label: 'Status',
 								type: 'select',
+								defaultValue: 'awaiting',
 								options: [
-									{ value: 'all', label: 'All' },
+									{ value: 'any', label: 'All' },
 									{ value: 'awaiting', label: 'Awaiting print' },
-									{ value: 'printed-today', label: 'Printed today' },
-									{ value: 'printed-yesterday', label: 'Printed yesterday' },
-									{ value: 'printed-week', label: 'Printed this week' },
-									{ value: 'printed-month', label: 'Printed this month' },
-									{ value: 'printed', label: 'Printed (any time)' },
+									{ value: 'printed', label: 'Printed' },
 								],
 							},
 							{
@@ -266,18 +260,6 @@ export default function PrinterRequestsRoute() {
 											value: participantType.id,
 											label: participantType.name,
 										})),
-								],
-							},
-							{
-								name: 'countryId',
-								label: 'Country',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'All' },
-									...countries.map(country => ({
-										value: country.id,
-										label: country.name,
-									})),
 								],
 							},
 						]}

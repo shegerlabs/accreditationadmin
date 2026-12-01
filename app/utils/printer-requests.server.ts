@@ -377,7 +377,11 @@ export async function undoExportPrints(
 
 /**
  * The Status filter: awaiting print, or printed in a window (null for any
- * time). Old INPROGRESS / BYPASSED / PRINTED links still work.
+ * time). With no status the list shows those awaiting print, the printer's
+ * work in hand; `any` (the filter's "All") shows everyone. It can't be `all`:
+ * the search bar drops that value from the URL, which would land back on the
+ * default. Old all / INPROGRESS / BYPASSED / PRINTED and printed-in-a-window
+ * links still work.
  */
 function parseStatusFilter(
 	value: string | null,
@@ -387,6 +391,8 @@ function parseStatusFilter(
 	| { kind: 'printed'; window: { gte: Date; lt?: Date } | null } {
 	const today = startOfDay(new Date())
 	switch (value) {
+		case null:
+		case '':
 		case 'awaiting':
 		case 'INPROGRESS':
 		case 'BYPASSED':
