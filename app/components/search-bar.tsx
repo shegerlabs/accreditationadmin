@@ -3,13 +3,14 @@ import { getZodConstraint, parseWithZod } from '@conform-to/zod'
 import { IconName } from '@/icon-name'
 import { Form, Link, useSearchParams, useSubmit } from '@remix-run/react'
 import { ChevronDown, Filter, PlusCircle } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { z } from 'zod'
 import { InputField } from '~/components/conform/InputField'
 import { SelectField } from '~/components/conform/SelectField'
 import { useDebounce, useIsPending } from '~/utils/misc'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { Checkbox } from './ui/checkbox'
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -49,6 +50,125 @@ type ExtraDropdown = {
 	}>
 }
 
+/**
+ * Replaces each param the form has a field for with the form's values. Empty
+ * and 'all' values drop the param; a field present several times (a
+ * multiselect's hidden inputs) keeps every value.
+ */
+function mergeFormData(params: URLSearchParams, formData: FormData) {
+	for (const key of new Set(formData.keys())) params.delete(key)
+	for (const [key, value] of formData.entries()) {
+		if (typeof value === 'string' && value.trim() !== '' && value !== 'all') {
+			params.append(key, value)
+		}
+	}
+}
+
+/**
+ * A checklist that filters on any of the ticked options. Nothing ticked means
+ * no filter. It submits on its own, so it has no form fields.
+ */
+function MultiSelectFilter({
+	label,
+	options,
+	selected,
+	onChange,
+}: {
+	label: string
+	options: Array<{ value: string; label: string }>
+	selected: string[]
+	onChange: (values: string[]) => void
+}) {
+	// Ticks show at once; the URL catches up when the list has reloaded.
+	const [ticked, setTicked] = useState(selected)
+	const selectedKey = selected.join(',')
+	useEffect(() => {
+		setTicked(selectedKey ? selectedKey.split(',') : [])
+	}, [selectedKey])
+
+	const update = (values: string[]) => {
+		setTicked(values)
+		onChange(values)
+	}
+
+	// Typing narrows the list; ticked options stay, listed first, so the
+	// selection is always in view.
+	const [query, setQuery] = useState('')
+	const term = query.trim().toLowerCase()
+	const shown = term
+		? [
+				...options.filter(option => ticked.includes(option.value)),
+				...options.filter(
+					option =>
+						!ticked.includes(option.value) &&
+						option.label.toLowerCase().includes(term),
+				),
+			]
+		: options
+
+	return (
+		// The search form submits on any change inside it; this submits itself.
+		// eslint-disable-next-line jsx-a11y/no-static-element-interactions
+		<div onChange={event => event.stopPropagation()}>
+			<div className="mb-1.5 flex items-center justify-between">
+				<span className="text-xs text-muted-foreground">
+					{ticked.length === 0 ? 'All' : `${ticked.length} selected`}
+				</span>
+				{ticked.length > 0 && (
+					<button
+						type="button"
+						className="text-xs text-muted-foreground hover:text-foreground"
+						onClick={() => update([])}
+					>
+						Clear
+					</button>
+				)}
+			</div>
+			{options.length > 8 && (
+				<Input
+					type="search"
+					value={query}
+					onChange={event => setQuery(event.target.value)}
+					// Enter would submit the surrounding filter form.
+					onKeyDown={event => event.key === 'Enter' && event.preventDefault()}
+					placeholder="Type to narrow"
+					aria-label={`Narrow ${label}`}
+					className="mb-1.5 h-8"
+				/>
+			)}
+			<div
+				role="group"
+				aria-label={label}
+				className="max-h-48 overflow-y-auto rounded-md border p-1"
+			>
+				{shown.length === 0 && (
+					<p className="px-2 py-1.5 text-sm text-muted-foreground">
+						No match
+					</p>
+				)}
+				{shown.map(option => (
+					<label
+						key={option.value}
+						className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+					>
+						<Checkbox
+							checked={ticked.includes(option.value)}
+							onCheckedChange={checked =>
+								update(
+									checked
+										? [...ticked, option.value]
+										: ticked.filter(value => value !== option.value),
+								)
+							}
+						/>
+						{option.label}
+					</label>
+				))}
+			</div>
+		</div>
+	)
+}
+
 export function SearchBar({
 	status,
 	autoSubmit = false,
@@ -66,7 +186,8 @@ export function SearchBar({
 	filters?: Array<{
 		name: string
 		label: string
-		type: 'select' | 'input' | 'date'
+		// 'multiselect' puts one URL param per ticked option (?x=a&x=b).
+		type: 'select' | 'multiselect' | 'input' | 'date'
 		options?: Array<{ value: string; label: string }>
 		defaultValue?: string
 		show?: boolean
@@ -88,22 +209,36 @@ export function SearchBar({
 	// Filter out filters where show === false
 	const visibleFilters = filters?.filter(filter => filter.show !== false)
 
+	const submitMultiSelect = (name: string, values: string[]) => {
+		const params = new URLSearchParams(searchParams)
+		params.delete(name)
+		for (const value of values) params.append(name, value)
+		// A narrower list may not have the page being viewed.
+		params.delete('page')
+		submit(params, { method: 'GET', action })
+	}
+	const multiSelectValues = (name: string) =>
+		searchParams.getAll(name).filter(value => value && value !== 'all')
+	const renderMultiSelect = (filter: {
+		name: string
+		label: string
+		options?: Array<{ value: string; label: string }>
+	}) => (
+		<MultiSelectFilter
+			label={filter.label}
+			options={filter.options?.filter(option => option.value !== 'all') ?? []}
+			selected={multiSelectValues(filter.name)}
+			onChange={values => submitMultiSelect(filter.name, values)}
+		/>
+	)
+
 	// Handler that merges form data with existing search params
 	const handleFormChange = useDebounce((form: HTMLFormElement) => {
 		const formData = new FormData(form)
 		// Start with existing search params to preserve other values
 		const mergedParams = new URLSearchParams(searchParams)
 
-		for (const [key, value] of formData.entries()) {
-			if (typeof value === 'string') {
-				if (value.trim() !== '' && value !== 'all') {
-					mergedParams.set(key, value)
-				} else {
-					// Remove the param if value is empty or 'all'
-					mergedParams.delete(key)
-				}
-			}
-		}
+		mergeFormData(mergedParams, formData)
 
 		submit(mergedParams, { method: 'GET', action })
 	}, 400)
@@ -114,16 +249,7 @@ export function SearchBar({
 		// Start with existing search params to preserve other values
 		const mergedParams = new URLSearchParams(searchParams)
 
-		for (const [key, value] of formData.entries()) {
-			if (typeof value === 'string') {
-				if (value.trim() !== '' && value !== 'all') {
-					mergedParams.set(key, value)
-				} else {
-					// Remove the param if value is empty or 'all'
-					mergedParams.delete(key)
-				}
-			}
-		}
+		mergeFormData(mergedParams, formData)
 
 		submit(mergedParams, { method: 'GET', action })
 	}, 400)
@@ -139,7 +265,10 @@ export function SearchBar({
 	const popoverDefaultValues: Record<string, string> = {
 		search: searchParams.get('search') ?? '',
 	}
-	visibleFilters?.forEach(filter => {
+	const formFilters = visibleFilters?.filter(
+		filter => filter.type !== 'multiselect',
+	)
+	formFilters?.forEach(filter => {
 		popoverDefaultValues[filter.name] =
 			searchParams.get(filter.name) || filter.defaultValue || ''
 	})
@@ -148,7 +277,7 @@ export function SearchBar({
 	const popoverSchema = z.object({
 		search: z.string().optional(),
 		...Object.fromEntries(
-			visibleFilters?.map(filter => [filter.name, z.string().optional()]) ?? [],
+			formFilters?.map(filter => [filter.name, z.string().optional()]) ?? [],
 		),
 	})
 
@@ -166,6 +295,33 @@ export function SearchBar({
 		visibleFilters?.map(filter => {
 			const defaultValue =
 				searchParams.get(filter.name) || filter.defaultValue || ''
+
+			if (filter.type === 'multiselect') {
+				const values = multiSelectValues(filter.name)
+				return (
+					<div key={filter.name} className="min-w-[140px]">
+						{values.map(value => (
+							<input key={value} type="hidden" name={filter.name} value={value} />
+						))}
+						<Popover>
+							<PopoverTrigger asChild>
+								<Button
+									type="button"
+									variant="outline"
+									className="w-full justify-between font-normal"
+								>
+									{filter.label}
+									{values.length > 0 && ` (${values.length})`}
+									<ChevronDown className="h-4 w-4 opacity-50" />
+								</Button>
+							</PopoverTrigger>
+							<PopoverContent className="w-72" align="start">
+								{renderMultiSelect(filter)}
+							</PopoverContent>
+						</Popover>
+					</div>
+				)
+			}
 
 			return (
 				<div key={filter.name} className="min-w-[140px]">
@@ -227,6 +383,16 @@ export function SearchBar({
 				{/* When using popover, preserve filter values when searching (only non-empty values) */}
 				{filterDisplay === 'popover' &&
 					visibleFilters?.map(filter => {
+						if (filter.type === 'multiselect') {
+							return multiSelectValues(filter.name).map(value => (
+								<input
+									key={`${filter.name}-${value}`}
+									type="hidden"
+									name={filter.name}
+									value={value}
+								/>
+							))
+						}
 						const value = searchParams.get(filter.name)
 						// Only render hidden input if there's an actual value (not empty, not 'all')
 						if (!value || value === 'all' || value === '') return null
@@ -302,6 +468,16 @@ export function SearchBar({
 								</div>
 								<div className="space-y-3">
 									{visibleFilters?.map(filter => {
+										if (filter.type === 'multiselect') {
+											return (
+												<div key={filter.name} className="w-full">
+													<Label className="mb-1.5 block text-sm font-medium">
+														{filter.label}
+													</Label>
+													{renderMultiSelect(filter)}
+												</div>
+											)
+										}
 										const field = popoverFields[filter.name]
 										if (!field) return null
 

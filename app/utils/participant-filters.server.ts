@@ -23,6 +23,7 @@ export const participantSearchFields: SearchField[] = [
 export const participantFilterFields: FilterField[] = [
 	'participantTypeId',
 	'status',
+	'countryId',
 	'nationalityId',
 	'organization',
 	'tenantId',

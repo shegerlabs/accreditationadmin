@@ -170,35 +170,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		},
 	})
 
-	const meetingTypes = await prisma.meetingType.findMany({
-		where: tenantFilter,
-		select: {
-			id: true,
-			name: true,
-		},
-	})
-
 	// Countries are global data - use cached version
 	const countries = await getCachedCountries()
-
-	const invitations = await prisma.invitation.findMany({
-		where: tenantFilter,
-		select: {
-			organization: true,
-		},
-		distinct: ['organization'],
-	})
-
-	// Fetch tenants for global admins to filter by
-	const tenants = user.isGlobalAdmin
-		? await prisma.tenant.findMany({
-				select: {
-					id: true,
-					name: true,
-				},
-				orderBy: { name: 'asc' },
-			})
-		: []
 
 	return json({
 		status: 'idle',
@@ -209,9 +182,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		pageSizeOptions,
 		participantTypes,
 		countries,
-		meetingTypes,
-		invitations,
-		tenants,
 		deletedFilter,
 		isAdmin: user.isGlobalAdmin || user.isTenantAdmin,
 		isGlobalAdmin: user.isGlobalAdmin,
@@ -227,9 +197,6 @@ export default function IndexRoute() {
 		pageSizeOptions,
 		participantTypes,
 		countries,
-		meetingTypes,
-		invitations,
-		tenants,
 		deletedFilter,
 		isAdmin,
 		isGlobalAdmin,
@@ -265,24 +232,10 @@ export default function IndexRoute() {
 						filterDisplay="popover"
 						filters={[
 							{
-								name: 'tenantId',
-								label: 'Tenant',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'All Tenants' },
-									...tenants.map(tenant => ({
-										value: tenant.id,
-										label: tenant.name,
-									})),
-								],
-								show: isGlobalAdmin,
-							},
-							{
 								name: 'participantTypeId',
 								label: 'Participant Type',
-								type: 'select',
+								type: 'multiselect',
 								options: [
-									{ value: 'all', label: 'All' },
 									...participantTypes
 										.filter(pt => pt.name !== 'Any')
 										.map(participantType => ({
@@ -292,20 +245,8 @@ export default function IndexRoute() {
 								],
 							},
 							{
-								name: 'wishList',
-								label: 'Wish List',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'All' },
-									...meetingTypes.map(meetingType => ({
-										value: meetingType.id,
-										label: meetingType.name,
-									})),
-								],
-							},
-							{
-								name: 'nationalityId',
-								label: 'Nationality',
+								name: 'countryId',
+								label: 'Country',
 								type: 'select',
 								options: [
 									{ value: 'all', label: 'All' },
@@ -325,37 +266,6 @@ export default function IndexRoute() {
 									{ value: 'REJECTED', label: 'Rejected' },
 									{ value: 'PRINTED', label: 'Printed' },
 									{ value: 'BYPASSED', label: 'Bypassed' },
-								],
-							},
-							{
-								name: 'stage',
-								label: 'Stage',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'All' },
-									{ value: 'stuck', label: 'Stuck (System Steps)' },
-								],
-							},
-							{
-								name: 'attendClosedSession',
-								label: 'Session',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'All' },
-									{ value: 'true', label: 'Closed' },
-									{ value: 'false', label: 'Open' },
-								],
-							},
-							{
-								name: 'organization',
-								label: 'Invitation',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'All' },
-									...invitations.map(invitation => ({
-										value: invitation.organization,
-										label: invitation.organization,
-									})),
 								],
 							},
 							{

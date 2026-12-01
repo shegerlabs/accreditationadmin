@@ -173,15 +173,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		},
 	})
 
-	// Get unique organizations from participants at accessible steps (including PRINTED)
-	const organizations = await prisma.participant.groupBy({
-		by: ['organization'],
-		where: stepFilter,
-		orderBy: {
-			organization: 'asc',
-		},
-	})
-
 	const countries = await getCachedCountries()
 
 	return json({
@@ -192,7 +183,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		defaultPageSize,
 		pageSizeOptions,
 		participantTypes,
-		organizations: organizations.map(o => o.organization),
 		countries,
 		printed: prints !== null,
 	} as const)
@@ -206,7 +196,6 @@ export default function PrinterRequestsRoute() {
 		defaultPageSize,
 		pageSizeOptions,
 		participantTypes,
-		organizations,
 		countries,
 	} = data
 	const location = useLocation()
@@ -272,33 +261,10 @@ export default function PrinterRequestsRoute() {
 								],
 							},
 							{
-								name: 'reprinted',
-								label: 'First print or reprint',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'Both' },
-									{ value: 'no', label: 'First prints' },
-									{ value: 'yes', label: 'Reprints' },
-								],
-							},
-							{
-								name: 'organization',
-								label: 'Organization',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'All Organizations' },
-									...organizations.map(org => ({
-										value: org,
-										label: org,
-									})),
-								],
-							},
-							{
 								name: 'participantTypeId',
 								label: 'Participant Type',
-								type: 'select',
+								type: 'multiselect',
 								options: [
-									{ value: 'all', label: 'All' },
 									...participantTypes
 										.filter(pt => pt.name !== 'Any')
 										.map(participantType => ({
@@ -317,16 +283,6 @@ export default function PrinterRequestsRoute() {
 										value: country.id,
 										label: country.name,
 									})),
-								],
-							},
-							{
-								name: 'attendClosedSession',
-								label: 'Session',
-								type: 'select',
-								options: [
-									{ value: 'all', label: 'All' },
-									{ value: 'true', label: 'Closed' },
-									{ value: 'false', label: 'Open' },
 								],
 							},
 						]}
