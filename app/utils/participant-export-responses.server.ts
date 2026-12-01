@@ -12,6 +12,7 @@ import {
 import {
 	createScreeningWorkbook,
 	createScreeningWorkbooks,
+	screeningFileBase,
 } from '~/utils/screening-export.server'
 import { getFile } from '~/utils/storage.server'
 import { createVipDocument } from '~/utils/vip-export.server'
@@ -74,6 +75,7 @@ export async function screeningExportResponse({
 	}
 
 	const separate = new URL(request.url).searchParams.get('files') === 'separate'
+	const fileBase = `${screeningFileBase(participants)}_${exportFileDate()}`
 
 	if (separate) {
 		const files = await createScreeningWorkbooks(participants)
@@ -87,10 +89,7 @@ export async function screeningExportResponse({
 		})
 
 		const archive = archiver('zip', { zlib: { level: 5 } })
-		const response = zipResponse(
-			archive,
-			`screening-list_${exportFileDate()}.zip`,
-		)
+		const response = zipResponse(archive, `${fileBase}.zip`)
 		await onExported?.(participants.map(p => p.id))
 		for (const file of files) archive.append(file.content, { name: file.name })
 		void archive.finalize()
@@ -113,7 +112,7 @@ export async function screeningExportResponse({
 		headers: {
 			'content-type':
 				'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-			'content-disposition': `attachment; filename="screening-list_${exportFileDate()}.xlsx"`,
+			'content-disposition': `attachment; filename="${fileBase}.xlsx"`,
 		},
 	})
 }

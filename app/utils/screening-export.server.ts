@@ -63,8 +63,6 @@ const columns: Column[] = [
 		width: 40,
 		value: p => [p.address, p.city, p.country?.name].filter(Boolean).join(', '),
 	},
-	{ header: 'Category', width: 22, value: p => p.participantType?.name ?? '' },
-	{ header: 'Registration Code', width: 20, value: p => p.registrationCode },
 ]
 
 // Support staff, interpreters and translators work for the parliament itself, so they are
@@ -214,6 +212,30 @@ export async function createScreeningWorkbook(
 		),
 	)
 	return Buffer.from(await workbook.xlsx.writeBuffer())
+}
+
+/**
+ * The download's name without date or extension: the participant types
+ * (categories) in the file, e.g. "Support Staff" or "Interpreter, Translator".
+ * A file mixing more than three is just the screening list.
+ */
+export function screeningFileBase(participants: ExportParticipant[]) {
+	const categories = [
+		...new Set(
+			participants
+				.map(p => p.participantType?.name.trim())
+				.filter((name): name is string => Boolean(name)),
+		),
+	].sort((a, b) => a.localeCompare(b))
+	if (categories.length === 0 || categories.length > 3) return 'screening-list'
+	return (
+		categories
+			.join(', ')
+			// Not allowed in file names, or outside what a download header can carry.
+			.replace(/[<>:"/\\|?*]|[^\x20-\x7e]/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim() || 'screening-list'
+	)
 }
 
 // Enough rows to judge the list without sending a huge page to the browser.
