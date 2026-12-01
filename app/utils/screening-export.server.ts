@@ -1,5 +1,8 @@
 import ExcelJS from 'exceljs'
-import { type ExportParticipant } from '~/utils/participant-export.server'
+import {
+	formatExportDate,
+	type ExportParticipant,
+} from '~/utils/participant-export.server'
 import { isSupportStaffJobTitle } from '~/utils/participant-info'
 
 // Modelled on the security screening template: red bold headers above the
@@ -64,10 +67,10 @@ const columns: Column[] = [
 	{ header: 'Registration Code', width: 20, value: p => p.registrationCode },
 ]
 
-// Support staff and interpreters work for the parliament itself, so they are
+// Support staff, interpreters and translators work for the parliament itself, so they are
 // screened under it. Their function is the job title staff picked for them,
 // or else their participant type, whatever they typed when registering.
-const PARLIAMENT_STAFF_TYPES = ['support staff', 'interpreter', 'interpreters']
+const PARLIAMENT_STAFF_TYPES = ['support staff', 'interpreter', 'translator']
 function forScreening(participants: ExportParticipant[]) {
 	return participants.map(p => {
 		const type = p.participantType?.name.trim()
@@ -211,6 +214,33 @@ export async function createScreeningWorkbook(
 		),
 	)
 	return Buffer.from(await workbook.xlsx.writeBuffer())
+}
+
+// Enough rows to judge the list without sending a huge page to the browser.
+export const PREVIEW_ROWS = 200
+
+/**
+ * What the single-sheet workbook will contain, as text: the same columns,
+ * values and order, cut to the first `limit` rows.
+ */
+export function previewScreeningList(
+	participants: ExportParticipant[],
+	limit: number,
+) {
+	const organisations = groupByOrganisation(forScreening(participants))
+	const ordered = organisations.flatMap(([, members]) => members)
+	return {
+		headers: columns.map(column => column.header),
+		total: ordered.length,
+		organisations: organisations.length,
+		rows: ordered.slice(0, limit).map(participant => ({
+			id: participant.id,
+			cells: columns.map(column => {
+				const value = column.value(participant)
+				return value instanceof Date ? formatExportDate(value) : (value ?? '')
+			}),
+		})),
+	}
 }
 
 /** File names: no characters Windows or macOS reject, unique ignoring case. */

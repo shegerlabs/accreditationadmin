@@ -305,6 +305,15 @@ export default function IndexRoute() {
 										</Button>
 									</DropdownMenuTrigger>
 									<DropdownMenuContent align="end">
+										<DropdownMenuItem asChild disabled={nothingToExport}>
+											<Link
+												to={buildExportUrl(
+													'/admin/participants/export-preview',
+												)}
+											>
+												Preview Excel
+											</Link>
+										</DropdownMenuItem>
 										<DropdownMenuSub>
 											<DropdownMenuSubTrigger disabled={nothingToExport}>
 												Excel

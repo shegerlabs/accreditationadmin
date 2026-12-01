@@ -52,6 +52,8 @@ export const pap: OrganProfile = {
 		t('Entertainers', 'Entertainers', Priority.LOW, ONE_LEVEL),
 		t('Media', 'Media', Priority.MEDIUM, ONE_LEVEL),
 		t('Support Staff', 'Support Staff', Priority.LOW, ONE_LEVEL),
+		t('Interpreter', 'Interpreter', Priority.LOW, ONE_LEVEL),
+		t('Translator', 'Translator', Priority.LOW, ONE_LEVEL),
 		t(
 			'Host Country Officials',
 			'Host Country Officials',

@@ -301,6 +301,13 @@ export default function PrinterRequestsRoute() {
 										as Printed and emails them that their badge is ready.
 									</DropdownMenuLabel>
 									<DropdownMenuSeparator />
+									<DropdownMenuItem asChild disabled={nothingToExport}>
+										<Link
+											to={buildExportUrl('/printer/requests/export-preview')}
+										>
+											Preview Excel
+										</Link>
+									</DropdownMenuItem>
 									<DropdownMenuSub>
 										<DropdownMenuSubTrigger disabled={nothingToExport}>
 											Excel
