@@ -5,13 +5,13 @@ import {
 	Outlet,
 	useLoaderData,
 	useLocation,
-	useRevalidator,
 	useSearchParams,
 } from '@remix-run/react'
 import { format, isToday } from 'date-fns'
 import { ChevronDown, EyeIcon, ImageIcon } from 'lucide-react'
 import { DataList } from '~/components/data-list'
 import { ErrorDisplay, GeneralErrorBoundary } from '~/components/error-boundary'
+import { usePrinterExport } from '~/components/printer-export'
 import { SearchBar } from '~/components/search-bar'
 
 import { Badge } from '~/components/ui/badge'
@@ -201,13 +201,7 @@ export default function PrinterRequestsRoute() {
 	const location = useLocation()
 	const [searchParams] = useSearchParams()
 	const paramsSuffix = searchParams.size ? '?' + searchParams.toString() : ''
-	const revalidator = useRevalidator()
-	// An export marks the awaiting participants in it as printed, but a file
-	// download doesn't reload the page, so refresh the list shortly after.
-	const refreshAfterExport = () => {
-		setTimeout(() => revalidator.revalidate(), 3000)
-		setTimeout(() => revalidator.revalidate(), 15000)
-	}
+	const printerExport = usePrinterExport()
 
 	// Check if we're on a detail page route - if so, only render Outlet
 	const isDetailRoute =
@@ -237,6 +231,7 @@ export default function PrinterRequestsRoute() {
 
 	return (
 		<div className="flex flex-col gap-8">
+			{printerExport.dialog}
 			<div className="w-full">
 				<div className="mb-6">
 					<SearchBar
@@ -289,16 +284,20 @@ export default function PrinterRequestsRoute() {
 						renderExtra={
 							<DropdownMenu>
 								<DropdownMenuTrigger asChild>
-									<Button size="sm" className="gap-1">
+									<Button
+										size="sm"
+										className="gap-1"
+										disabled={printerExport.busy}
+									>
 										<Icon name="download" size="sm" />
-										Export
+										{printerExport.busy ? 'Preparing…' : 'Export'}
 										<ChevronDown className="h-4 w-4" />
 									</Button>
 								</DropdownMenuTrigger>
 								<DropdownMenuContent align="end" className="w-64">
 									<DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-										Exporting marks the participants awaiting print in the file
-										as Printed and emails them that their badge is ready.
+										After an export downloads, you are asked whether to mark the
+										participants awaiting print in the file as Printed.
 									</DropdownMenuLabel>
 									<DropdownMenuSeparator />
 									<DropdownMenuItem asChild disabled={nothingToExport}>
@@ -313,46 +312,54 @@ export default function PrinterRequestsRoute() {
 											Excel
 										</DropdownMenuSubTrigger>
 										<DropdownMenuSubContent>
-											<DropdownMenuItem asChild>
-												<a
-													onClick={refreshAfterExport}
-													href={buildExportUrl(
-														'/printer/resources/participants-screening',
-													)}
-												>
-													One file, everyone on one sheet
-												</a>
+											<DropdownMenuItem
+												onSelect={() =>
+													printerExport.start(
+														buildExportUrl(
+															'/printer/resources/participants-screening',
+														),
+														'screening',
+													)
+												}
+											>
+												One file, everyone on one sheet
 											</DropdownMenuItem>
-											<DropdownMenuItem asChild>
-												<a
-													onClick={refreshAfterExport}
-													href={buildExportUrl(
-														'/printer/resources/participants-screening',
-														{ files: 'separate' },
-													)}
-												>
-													A file per organisation (ZIP)
-												</a>
+											<DropdownMenuItem
+												onSelect={() =>
+													printerExport.start(
+														buildExportUrl(
+															'/printer/resources/participants-screening',
+															{ files: 'separate' },
+														),
+														'screening',
+													)
+												}
+											>
+												A file per organisation (ZIP)
 											</DropdownMenuItem>
 										</DropdownMenuSubContent>
 									</DropdownMenuSub>
-									<DropdownMenuItem asChild disabled={nothingToExport}>
-										<a
-											onClick={refreshAfterExport}
-											href={buildExportUrl(
-												'/printer/resources/participants-vip',
-											)}
-										>
-											Word
-										</a>
+									<DropdownMenuItem
+										disabled={nothingToExport}
+										onSelect={() =>
+											printerExport.start(
+												buildExportUrl('/printer/resources/participants-vip'),
+												'vip',
+											)
+										}
+									>
+										Word
 									</DropdownMenuItem>
-									<DropdownMenuItem asChild disabled={nothingToExport}>
-										<a
-											onClick={refreshAfterExport}
-											href={buildExportUrl('/printer/resources/photos')}
-										>
-											Photos
-										</a>
+									<DropdownMenuItem
+										disabled={nothingToExport}
+										onSelect={() =>
+											printerExport.start(
+												buildExportUrl('/printer/resources/photos'),
+												'photos',
+											)
+										}
+									>
+										Photos
 									</DropdownMenuItem>
 									<DropdownMenuSeparator />
 									<DropdownMenuItem asChild>

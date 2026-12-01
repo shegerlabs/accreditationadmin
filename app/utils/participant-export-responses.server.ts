@@ -28,10 +28,10 @@ type ExportArgs = {
 	userId: string
 	listPath: string
 	/**
-	 * Runs once the file is ready to send, with the participants it contains.
-	 * Not run when the export is refused or empty.
+	 * Extra response headers for a file that is ready to send, given the
+	 * participants it contains. Not run when the export is refused or empty.
 	 */
-	onExported?: (participantIds: string[]) => Promise<void>
+	fileHeaders?: (participantIds: string[]) => Promise<Record<string, string>>
 }
 
 const NOTHING_TO_EXPORT = {
@@ -43,7 +43,11 @@ const NOTHING_TO_EXPORT = {
 // many rows, ask for a narrower filter instead of risking a slow, huge download.
 const VIP_MAX_ROWS = 500
 
-function zipResponse(archive: archiver.Archiver, filename: string) {
+function zipResponse(
+	archive: archiver.Archiver,
+	filename: string,
+	extraHeaders: Record<string, string> = {},
+) {
 	const passThrough = new PassThrough()
 	archive.on('error', err => {
 		console.error('Archive error:', err)
@@ -52,10 +56,28 @@ function zipResponse(archive: archiver.Archiver, filename: string) {
 	archive.pipe(passThrough)
 	return new Response(passThrough as unknown as ReadableStream, {
 		headers: {
+			...extraHeaders,
 			'content-type': 'application/zip',
 			'content-disposition': `attachment; filename="${filename}"`,
 		},
 	})
+}
+
+/**
+ * Whether the export link carries no search, filter or ticked rows, so the
+ * file is the whole list. Anything in the query string narrows the list,
+ * except paging, the download's own `files` option and the filters' "show
+ * everything" values.
+ */
+function isUnfiltered(url: URL) {
+	const notFilters = ['files', 'page', 'pageSize']
+	return [...url.searchParams].every(
+		([name, value]) =>
+			notFilters.includes(name) ||
+			value === '' ||
+			value === 'all' ||
+			(name === 'deleted' && value === 'active'),
+	)
 }
 
 /**
@@ -67,15 +89,16 @@ export async function screeningExportResponse({
 	where,
 	userId,
 	listPath,
-	onExported,
+	fileHeaders,
 }: ExportArgs) {
 	const participants = await getExportParticipants(where)
 	if (participants.length === 0) {
 		return backToParticipantList(request, NOTHING_TO_EXPORT, listPath)
 	}
 
-	const separate = new URL(request.url).searchParams.get('files') === 'separate'
-	const fileBase = `${screeningFileBase(participants)}_${exportFileDate()}`
+	const url = new URL(request.url)
+	const separate = url.searchParams.get('files') === 'separate'
+	const fileBase = `${isUnfiltered(url) ? 'All' : screeningFileBase(participants)}_${exportFileDate()}`
 
 	if (separate) {
 		const files = await createScreeningWorkbooks(participants)
@@ -89,8 +112,11 @@ export async function screeningExportResponse({
 		})
 
 		const archive = archiver('zip', { zlib: { level: 5 } })
-		const response = zipResponse(archive, `${fileBase}.zip`)
-		await onExported?.(participants.map(p => p.id))
+		const response = zipResponse(
+			archive,
+			`${fileBase}.zip`,
+			await fileHeaders?.(participants.map(p => p.id)),
+		)
 		for (const file of files) archive.append(file.content, { name: file.name })
 		void archive.finalize()
 		return response
@@ -106,10 +132,9 @@ export async function screeningExportResponse({
 		userId,
 	})
 
-	await onExported?.(participants.map(p => p.id))
-
 	return new Response(workbook, {
 		headers: {
+			...(await fileHeaders?.(participants.map(p => p.id))),
 			'content-type':
 				'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 			'content-disposition': `attachment; filename="${fileBase}.xlsx"`,
@@ -123,7 +148,7 @@ export async function vipExportResponse({
 	where,
 	userId,
 	listPath,
-	onExported,
+	fileHeaders,
 }: ExportArgs) {
 	const participants = await getExportParticipants(where)
 	if (participants.length === 0) {
@@ -151,10 +176,9 @@ export async function vipExportResponse({
 		userId,
 	})
 
-	await onExported?.(participants.map(p => p.id))
-
 	return new Response(document, {
 		headers: {
+			...(await fileHeaders?.(participants.map(p => p.id))),
 			'content-type':
 				'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 			'content-disposition': `attachment; filename="vip-list_${exportFileDate()}.docx"`,
@@ -168,7 +192,7 @@ export async function photosExportResponse({
 	where,
 	userId,
 	listPath,
-	onExported,
+	fileHeaders,
 }: ExportArgs) {
 	const photos = await prisma.participantDocument.findMany({
 		where: { documentType: 'PHOTO', participant: where },
@@ -222,6 +246,7 @@ export async function photosExportResponse({
 	const response = zipResponse(
 		archive,
 		`photos${filterSuffix}_${exportFileDate()}.zip`,
+		await fileHeaders?.([...new Set(photos.map(photo => photo.participantId))]),
 	)
 
 	for (const photo of photos) {
@@ -249,7 +274,6 @@ export async function photosExportResponse({
 			console.error(`Failed to add photo ${photo.id} to archive:`, error)
 		}
 	}
-	await onExported?.([...new Set(photos.map(photo => photo.participantId))])
 	void archive.finalize()
 
 	return response

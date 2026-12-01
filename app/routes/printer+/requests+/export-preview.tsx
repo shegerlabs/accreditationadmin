@@ -1,6 +1,7 @@
 import { json, type LoaderFunctionArgs } from '@remix-run/node'
 import { useLoaderData } from '@remix-run/react'
 import { ExportPreview } from '~/components/export-preview'
+import { usePrinterExport } from '~/components/printer-export'
 import { requireUserWithRoles } from '~/utils/auth.server'
 import { getExportParticipants } from '~/utils/participant-export.server'
 import { printerExportWhere } from '~/utils/printer-requests.server'
@@ -20,12 +21,19 @@ export async function loader({ request }: LoaderFunctionArgs) {
 }
 
 export default function ExportPreviewRoute() {
+	const preview = useLoaderData<typeof loader>()
+	const printerExport = usePrinterExport()
 	return (
-		<ExportPreview
-			preview={useLoaderData<typeof loader>()}
-			downloadPath="/printer/resources/participants-screening"
-			listPath="/printer/requests"
-			warning="Nothing has changed yet. Downloading marks the participants awaiting print in the file as Printed and emails them that their badge is ready."
-		/>
+		<>
+			{printerExport.dialog}
+			<ExportPreview
+				preview={preview}
+				downloadPath="/printer/resources/participants-screening"
+				listPath="/printer/requests"
+				warning="Nothing has changed yet. After the file downloads, you are asked whether to mark the participants awaiting print in it as Printed."
+				onDownload={url => printerExport.start(url, 'screening')}
+				downloading={printerExport.busy}
+			/>
+		</>
 	)
 }

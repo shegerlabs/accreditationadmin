@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { isIssued } from '~/utils/badge-status'
 import {
 	formatExportDate,
 	type ExportParticipant,
@@ -8,6 +9,11 @@ import { isSupportStaffJobTitle } from '~/utils/participant-info'
 // Modelled on the security screening template: red bold headers above the
 // rows. Either a workbook per organisation, each with the template's "Company
 // Name" block across rows 1-2, or everyone on one sheet without that block.
+//
+// Rows of people whose badge was already printed when the file was made are
+// filled yellow and listed after everyone else, so a repeat export shows who
+// is new since the last one at the top. Printers mark people as printed only
+// after the file is made, so the people it prints are still new in that file.
 
 type Column = {
 	header: string
@@ -85,6 +91,21 @@ function forScreening(participants: ExportParticipant[]) {
 const red = { argb: 'FFFF0000' }
 const thin = { style: 'thin' as const, color: { argb: 'FFBFBFBF' } }
 const thick = { style: 'thick' as const }
+const alreadyPrintedFill: ExcelJS.Fill = {
+	type: 'pattern',
+	pattern: 'solid',
+	fgColor: { argb: 'FFFFF2CC' },
+}
+
+const alreadyPrinted = (p: ExportParticipant) => isIssued(p.status)
+
+/** The new people first, then those already printed; each keeps its order. */
+function newFirst(participants: ExportParticipant[]) {
+	return [
+		...participants.filter(p => !alreadyPrinted(p)),
+		...participants.filter(alreadyPrinted),
+	]
+}
 
 function initials(firstName: string) {
 	return firstName
@@ -174,6 +195,7 @@ function addScreeningSheet(
 			cell.border = { top: thin, left: thin, bottom: thin, right: thin }
 			cell.alignment = { vertical: 'middle', wrapText: true }
 			if (column.date) cell.numFmt = 'dd/mm/yyyy'
+			if (alreadyPrinted(participant)) cell.fill = alreadyPrintedFill
 		})
 	}
 
@@ -198,7 +220,10 @@ function newWorkbook() {
 	return workbook
 }
 
-/** One workbook with everyone on a single sheet, ordered by organisation. */
+/**
+ * One workbook with everyone on a single sheet: the new people ordered by
+ * organisation, then those already printed, ordered by organisation.
+ */
 export async function createScreeningWorkbook(
 	participants: ExportParticipant[],
 ) {
@@ -207,8 +232,10 @@ export async function createScreeningWorkbook(
 		workbook,
 		'Screening list',
 		null,
-		groupByOrganisation(forScreening(participants)).flatMap(
-			([, members]) => members,
+		newFirst(
+			groupByOrganisation(forScreening(participants)).flatMap(
+				([, members]) => members,
+			),
 		),
 	)
 	return Buffer.from(await workbook.xlsx.writeBuffer())
@@ -243,20 +270,23 @@ export const PREVIEW_ROWS = 200
 
 /**
  * What the single-sheet workbook will contain, as text: the same columns,
- * values and order, cut to the first `limit` rows.
+ * values and order, cut to the first `limit` rows. `alreadyPrinted` counts
+ * the rows the file highlights, across the whole list.
  */
 export function previewScreeningList(
 	participants: ExportParticipant[],
 	limit: number,
 ) {
 	const organisations = groupByOrganisation(forScreening(participants))
-	const ordered = organisations.flatMap(([, members]) => members)
+	const ordered = newFirst(organisations.flatMap(([, members]) => members))
 	return {
 		headers: columns.map(column => column.header),
 		total: ordered.length,
 		organisations: organisations.length,
+		alreadyPrinted: ordered.filter(alreadyPrinted).length,
 		rows: ordered.slice(0, limit).map(participant => ({
 			id: participant.id,
+			alreadyPrinted: alreadyPrinted(participant),
 			cells: columns.map(column => {
 				const value = column.value(participant)
 				return value instanceof Date ? formatExportDate(value) : (value ?? '')
@@ -295,7 +325,7 @@ export async function createScreeningWorkbooks(
 			workbook,
 			sheetName(organization, new Set()),
 			organization,
-			members,
+			newFirst(members),
 		)
 		files.push({
 			name: fileName(organization, used),

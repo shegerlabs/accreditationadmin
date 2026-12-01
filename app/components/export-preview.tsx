@@ -23,21 +23,27 @@ import {
  * the list's search and filters, and are passed on to the download.
  */
 export function ExportPreview({
-	preview: { headers, rows, total, organisations },
+	preview: { headers, rows, total, organisations, alreadyPrinted },
 	downloadPath,
 	listPath,
 	warning,
+	onDownload,
+	downloading = false,
 }: {
 	preview: {
 		headers: string[]
-		rows: { id: string; cells: string[] }[]
+		rows: { id: string; alreadyPrinted: boolean; cells: string[] }[]
 		total: number
 		organisations: number
+		alreadyPrinted: number
 	}
 	downloadPath: string
 	listPath: string
 	/** Shown above the table when downloading does more than download. */
 	warning?: string
+	/** Takes over the download from the plain links, given the file's URL. */
+	onDownload?: (url: string) => void
+	downloading?: boolean
 }) {
 	const [searchParams] = useSearchParams()
 
@@ -75,18 +81,51 @@ export function ExportPreview({
 						</Button>
 						{total > 0 && (
 							<>
-								<Button size="sm" variant="outline" className="gap-1" asChild>
-									<a href={downloadUrl({ files: 'separate' })}>
-										<Download className="h-4 w-4" />A file per organisation
-										(ZIP)
-									</a>
-								</Button>
-								<Button size="sm" className="gap-1" asChild>
-									<a href={downloadUrl()}>
-										<Download className="h-4 w-4" />
-										One file
-									</a>
-								</Button>
+								{onDownload ? (
+									<>
+										<Button
+											size="sm"
+											variant="outline"
+											className="gap-1"
+											disabled={downloading}
+											onClick={() =>
+												onDownload(downloadUrl({ files: 'separate' }))
+											}
+										>
+											<Download className="h-4 w-4" />A file per organisation
+											(ZIP)
+										</Button>
+										<Button
+											size="sm"
+											className="gap-1"
+											disabled={downloading}
+											onClick={() => onDownload(downloadUrl())}
+										>
+											<Download className="h-4 w-4" />
+											{downloading ? 'Preparing…' : 'One file'}
+										</Button>
+									</>
+								) : (
+									<>
+										<Button
+											size="sm"
+											variant="outline"
+											className="gap-1"
+											asChild
+										>
+											<a href={downloadUrl({ files: 'separate' })}>
+												<Download className="h-4 w-4" />A file per organisation
+												(ZIP)
+											</a>
+										</Button>
+										<Button size="sm" className="gap-1" asChild>
+											<a href={downloadUrl()}>
+												<Download className="h-4 w-4" />
+												One file
+											</a>
+										</Button>
+									</>
+								)}
 							</>
 						)}
 					</div>
@@ -97,6 +136,17 @@ export function ExportPreview({
 					{warning && (
 						<p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
 							{warning}
+						</p>
+					)}
+					{alreadyPrinted > 0 && (
+						<p className="flex items-center gap-2 text-sm text-muted-foreground">
+							<span
+								aria-hidden
+								className="h-4 w-4 shrink-0 rounded-sm border border-yellow-300 bg-yellow-100"
+							/>
+							{alreadyPrinted === total
+								? `All ${total} were already printed, and are highlighted in the file.`
+								: `${alreadyPrinted} of ${total} were already printed, and are highlighted here and in the file. The other ${total - alreadyPrinted} are new, and come first.`}
 						</p>
 					)}
 					{/* w-0 min-w-full: the wide table scrolls inside the card instead of
@@ -115,7 +165,14 @@ export function ExportPreview({
 							</TableHeader>
 							<TableBody>
 								{rows.map((row, index) => (
-									<TableRow key={row.id}>
+									<TableRow
+										key={row.id}
+										className={
+											row.alreadyPrinted
+												? 'bg-yellow-100 hover:bg-yellow-100 dark:bg-yellow-950 dark:hover:bg-yellow-950'
+												: undefined
+										}
+									>
 										<TableCell className="text-muted-foreground">
 											{index + 1}
 										</TableCell>

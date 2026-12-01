@@ -147,30 +147,78 @@ export async function printerExportWhere(
 
 export const EXPORT_PRINT_REMARK = 'Exported for printing'
 
+// For events whose badges are printed elsewhere from the printer's export,
+// exporting counts as printing. A download can't do the marking itself: the
+// server never learns whether the browser saved the file or the printer
+// cancelled the save. So the download only reports what is at stake (the
+// headers below), the page asks the printer once the file has arrived, and
+// only their yes marks anyone (`markExportedAsPrinted`).
+export const EXPORTED_AT_HEADER = 'x-exported-at'
+export const AWAITING_PRINT_HEADER = 'x-awaiting-print'
+
+/** Which of these participants an export by this printer would mark. */
+async function exportedAwaitingPrintWhere(
+	userId: string,
+	where: Prisma.ParticipantWhereInput,
+): Promise<Prisma.ParticipantWhereInput> {
+	const { stepIds } = await getUserAccessibleStepInfo(userId, ['printer'])
+	return {
+		AND: [
+			where,
+			{
+				deletedAt: null,
+				stepId: { in: stepIds },
+				status: { notIn: [...ISSUED_STATUSES] },
+				// A print step with nothing after it can't move anyone on; printing
+				// there would only pile up a PRINT approval on every export.
+				step: { nextStepId: { not: null } },
+			},
+		],
+	}
+}
+
 /**
- * For events whose badges are printed elsewhere from the printer's export:
- * exporting counts as printing. Of the exported participants, those still
+ * Headers for a printer's export file: when its participants were read
+ * (`exportedAt`, taken before the read) and how many of them are awaiting
+ * print, for the page to ask about.
+ */
+export async function printConfirmationHeaders(
+	userId: string,
+	participantIds: string[],
+	exportedAt: Date,
+) {
+	const awaiting = await prisma.participant.count({
+		where: await exportedAwaitingPrintWhere(userId, {
+			id: { in: participantIds },
+		}),
+	})
+	return {
+		[EXPORTED_AT_HEADER]: exportedAt.toISOString(),
+		[AWAITING_PRINT_HEADER]: String(awaiting),
+	}
+}
+
+/**
+ * Marks the participants of an export the printer has confirmed. `where` is
+ * the export's own scope and `exportedAt` when its file was made. Those still
  * awaiting print at one of this printer's steps are moved on exactly as the
  * Print button would (PRINT approval, status PRINTED, "badge ready" email).
- * Everyone else in the file (already printed, archived) is left alone, so
- * re-exporting is harmless. `undoExportPrints` reverses it.
+ * Everyone else in the file (already printed, archived) is left alone.
+ * Anyone changed since the file was made is skipped: they may have reached
+ * the print step afterwards, and so not be in the file at all. They stay
+ * awaiting print for the next export. Returns how many were marked;
+ * `undoExportPrints` reverses it.
  */
 export async function markExportedAsPrinted(
 	request: Request,
 	userId: string,
-	participantIds: string[],
+	where: Prisma.ParticipantWhereInput,
+	exportedAt: Date,
 ) {
-	const { stepIds } = await getUserAccessibleStepInfo(userId, ['printer'])
 	const awaiting = await prisma.participant.findMany({
-		where: {
-			id: { in: participantIds },
-			deletedAt: null,
-			stepId: { in: stepIds },
-			status: { notIn: [...ISSUED_STATUSES] },
-			// A print step with nothing after it can't move anyone on; printing
-			// there would only pile up a PRINT approval on every export.
-			step: { nextStepId: { not: null } },
-		},
+		where: await exportedAwaitingPrintWhere(userId, {
+			AND: [where, { updatedAt: { lte: exportedAt } }],
+		}),
 		select: { id: true, stepId: true, status: true },
 	})
 
@@ -210,6 +258,8 @@ export async function markExportedAsPrinted(
 			metadata: { participantIds: marked },
 		})
 	}
+
+	return marked.length
 }
 
 /**

@@ -6,6 +6,7 @@ import { redirectWithToast } from '~/utils/toast.server'
 const exportSelect = {
 	id: true,
 	registrationCode: true,
+	status: true,
 	firstName: true,
 	familyName: true,
 	gender: true,
