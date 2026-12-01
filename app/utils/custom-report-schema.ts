@@ -151,6 +151,12 @@ const PARTICIPANT_FIELDS: FieldDefinition[] = [
 		relation: 'nationality',
 	},
 	{
+		path: 'countryOfIssue.name',
+		label: 'Country of Issue',
+		type: 'string',
+		relation: 'countryOfIssue',
+	},
+	{
 		path: 'country.name',
 		label: 'Country',
 		type: 'string',

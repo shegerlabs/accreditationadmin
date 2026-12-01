@@ -76,6 +76,11 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
 					name: true,
 				},
 			},
+			countryOfIssue: {
+				select: {
+					name: true,
+				},
+			},
 			participantType: {
 				select: {
 					name: true,
@@ -137,6 +142,7 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
 		passportNumber: participant.passportNumber,
 		identityDocumentType: participant.identityDocumentType,
 		passportExpiry: participant.passportExpiry,
+		countryOfIssue: participant.countryOfIssue?.name ?? null,
 	}
 
 	const professionalInfo = {
@@ -458,6 +464,10 @@ export default function PrinterParticipantProfile() {
 											: 'N/A',
 									},
 								]),
+						{
+							label: 'Country of Issue',
+							value: general.countryOfIssue ?? 'N/A',
+						},
 					]}
 				/>
 				<InfoCard

@@ -55,7 +55,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
 }
 
 export default function EditParticipantInfoDialog() {
-	const { participant, titles, countries } = useLoaderData<typeof loader>()
+	const { participant, titles, countries, issuingCountries, jobTitles } =
+		useLoaderData<typeof loader>()
 	const actionData = useActionData<typeof action>()
 	const [searchParams] = useSearchParams()
 	const paramsSuffix = searchParams.size ? '?' + searchParams.toString() : ''
@@ -65,6 +66,8 @@ export default function EditParticipantInfoDialog() {
 			participant={participant}
 			titles={titles}
 			countries={countries}
+			issuingCountries={issuingCountries}
+			jobTitles={jobTitles}
 			lastResult={actionData?.result}
 			closeTo={`/validator/requests/${participant.id}${paramsSuffix}`}
 		/>

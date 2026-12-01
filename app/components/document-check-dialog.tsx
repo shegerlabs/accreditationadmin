@@ -22,6 +22,7 @@ export type CheckDetails = {
 	identityDocumentType?: string | null
 	passportNumber?: string | null
 	passportExpiry?: string | Date | null
+	countryOfIssue?: string | null
 	participantType: string
 	organization: string
 	jobTitle: string
@@ -93,6 +94,9 @@ export function DocumentCheckDialog({
 						expired,
 					},
 				]),
+		...(details.countryOfIssue
+			? [{ label: 'Country of issue', value: details.countryOfIssue }]
+			: []),
 	]
 	const work: Row[] = [
 		{ label: 'Organization', value: details.organization },

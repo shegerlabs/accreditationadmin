@@ -4,7 +4,7 @@ import { json } from '@remix-run/node'
 import { auditRequest } from './audit.server'
 import { prisma } from './db.server'
 import { invariantResponse } from './misc'
-import { ParticipantInfoSchema } from './participant-info'
+import { jobTitleChoices, ParticipantInfoSchema } from './participant-info'
 import { redirectWithToast } from './toast.server'
 
 const infoSelect = {
@@ -20,11 +20,14 @@ const infoSelect = {
 	identityDocumentType: true,
 	passportNumber: true,
 	passportExpiry: true,
+	countryOfIssueId: true,
 	organization: true,
 	jobTitle: true,
 	countryId: true,
 	city: true,
 	email: true,
+	telephone: true,
+	participantType: { select: { name: true } },
 } satisfies Prisma.ParticipantSelect
 
 const FIELD_LABELS = {
@@ -37,26 +40,37 @@ const FIELD_LABELS = {
 	identityDocumentType: 'ID Type',
 	passportNumber: 'ID/Passport Number',
 	passportExpiry: 'Passport Expiry',
+	countryOfIssueId: 'Country of Issue',
 	organization: 'Organization',
 	jobTitle: 'Job Title',
 	countryId: 'Country',
 	city: 'City',
 	email: 'Email',
+	telephone: 'Phone Number',
 } as const
 
 type InfoField = keyof typeof FIELD_LABELS
 
-function loadOptions() {
-	return Promise.all([
+// Issuing organisations (African Union, United Nations) are offered only as a
+// country of issue.
+async function loadOptions() {
+	const [titles, all] = await Promise.all([
 		prisma.title.findMany({
 			select: { id: true, name: true },
 			orderBy: { name: 'asc' },
 		}),
 		prisma.country.findMany({
-			select: { id: true, name: true },
+			select: { id: true, name: true, code: true, issuerOnly: true },
 			orderBy: { name: 'asc' },
 		}),
 	])
+	const option = ({ id, name }: (typeof all)[number]) => ({ id, name })
+	return {
+		titles,
+		countries: all.filter(country => !country.issuerOnly).map(option),
+		issuingCountries: all.map(option),
+		southAfricaId: all.find(c => c.code === 'ZA' && !c.issuerOnly)?.id ?? null,
+	}
 }
 
 /**
@@ -78,8 +92,17 @@ export async function loadParticipantInfo(
 		{ status: deniedStatus },
 	)
 
-	const [titles, countries] = await loadOptions()
-	return { participant, titles, countries }
+	const { titles, countries, issuingCountries } = await loadOptions()
+	return {
+		participant,
+		titles,
+		countries,
+		issuingCountries,
+		jobTitles: jobTitleChoices(
+			participant.participantType.name,
+			participant.jobTitle,
+		),
+	}
 }
 
 /**
@@ -119,6 +142,23 @@ export async function saveParticipantInfo({
 		)
 	}
 
+	const jobTitles = jobTitleChoices(
+		participant.participantType.name,
+		participant.jobTitle,
+	)
+	if (jobTitles && !jobTitles.includes(submission.value.jobTitle ?? '')) {
+		return json(
+			{
+				result: submission.reply({
+					fieldErrors: { jobTitle: ['Choose a job title from the list.'] },
+				}),
+			},
+			{ status: 400 },
+		)
+	}
+
+	const { titles, issuingCountries, southAfricaId } = await loadOptions()
+
 	const value = submission.value
 	const next = {
 		...value,
@@ -133,7 +173,13 @@ export async function saveParticipantInfo({
 			value.identityDocumentType === 'PASSPORT'
 				? (value.passportExpiry ?? null)
 				: null,
+		// A national ID is only accepted from South Africans.
+		countryOfIssueId:
+			value.identityDocumentType === 'PASSPORT'
+				? (value.countryOfIssueId ?? null)
+				: southAfricaId,
 		email: value.email ?? null,
+		telephone: value.telephone ?? null,
 	}
 
 	const sameEvent = {
@@ -177,7 +223,9 @@ export async function saveParticipantInfo({
 				{
 					result: submission.reply({
 						fieldErrors: {
-							email: ['Another participant in this event already has this email.'],
+							email: [
+								'Another participant in this event already has this email.',
+							],
 						},
 					}),
 				},
@@ -203,14 +251,18 @@ export async function saveParticipantInfo({
 		data: next,
 	})
 
-	const [titles, countries] = await loadOptions()
 	const names = new Map(
-		[...titles, ...countries].map(option => [option.id, option.name]),
+		[...titles, ...issuingCountries].map(option => [option.id, option.name]),
 	)
 	const display = (field: InfoField, raw: unknown) => {
 		if (raw == null) return null
 		if (raw instanceof Date) return raw.toISOString().slice(0, 10)
-		if (field === 'titleId' || field === 'nationalityId' || field === 'countryId') {
+		if (
+			field === 'titleId' ||
+			field === 'nationalityId' ||
+			field === 'countryId' ||
+			field === 'countryOfIssueId'
+		) {
 			return names.get(String(raw)) ?? String(raw)
 		}
 		return String(raw)

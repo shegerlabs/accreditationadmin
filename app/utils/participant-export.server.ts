@@ -21,6 +21,7 @@ const exportSelect = {
 	city: true,
 	title: { select: { name: true } },
 	nationality: { select: { name: true } },
+	countryOfIssue: { select: { name: true } },
 	country: { select: { name: true } },
 	participantType: { select: { name: true } },
 	event: { select: { name: true } },

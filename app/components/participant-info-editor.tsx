@@ -1,8 +1,4 @@
-import {
-	getFormProps,
-	useForm,
-	type SubmissionResult,
-} from '@conform-to/react'
+import { getFormProps, useForm, type SubmissionResult } from '@conform-to/react'
 import { getZodConstraint, parseWithZod } from '@conform-to/zod'
 import { Form, useNavigate, useNavigation } from '@remix-run/react'
 import { AuthenticityTokenInput } from 'remix-utils/csrf/react'
@@ -30,6 +26,8 @@ export function ParticipantInfoEditor({
 	participant,
 	titles,
 	countries,
+	issuingCountries,
+	jobTitles,
 	lastResult,
 	closeTo,
 }: {
@@ -43,14 +41,20 @@ export function ParticipantInfoEditor({
 		identityDocumentType: string
 		passportNumber: string
 		passportExpiry: string | null
+		countryOfIssueId: string | null
 		organization: string
 		jobTitle: string
 		countryId: string
 		city: string
 		email: string | null
+		telephone: string | null
 	}
 	titles: Option[]
 	countries: Option[]
+	/** The countries plus the organisations that issue travel documents. */
+	issuingCountries: Option[]
+	/** Set when the participant's type limits the job title to these. */
+	jobTitles: string[] | null
 	lastResult?: SubmissionResult<string[]> | null
 	/** Where Cancel, Close and a successful save lead back to. */
 	closeTo: string
@@ -74,11 +78,13 @@ export function ParticipantInfoEditor({
 			identityDocumentType: participant.identityDocumentType,
 			passportNumber: participant.passportNumber,
 			passportExpiry: participant.passportExpiry ?? undefined,
+			countryOfIssueId: participant.countryOfIssueId ?? undefined,
 			organization: participant.organization,
 			jobTitle: participant.jobTitle,
 			countryId: participant.countryId,
 			city: participant.city,
 			email: participant.email ?? undefined,
+			telephone: participant.telephone ?? undefined,
 		},
 		onValidate({ formData }) {
 			return parseWithZod(formData, { schema: ParticipantInfoSchema })
@@ -101,8 +107,8 @@ export function ParticipantInfoEditor({
 						Edit Info - {participant.firstName} {participant.familyName}
 					</DialogTitle>
 					<DialogDescription>
-						Correct the participant&apos;s personal and professional details. Every
-						change is recorded in the audit log.
+						Correct the participant&apos;s personal and professional details.
+						Every change is recorded in the audit log.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -239,6 +245,24 @@ export function ParticipantInfoEditor({
 										)}
 									</Field>
 								)}
+								{!isNationalId && (
+									<Field>
+										<Label htmlFor={fields.countryOfIssueId.id}>
+											Country of Issue
+										</Label>
+										<SelectField
+											meta={fields.countryOfIssueId}
+											items={issuingCountries.map(country => ({
+												name: country.name,
+												value: country.id,
+											}))}
+											placeholder="Select"
+										/>
+										{fields.countryOfIssueId.errors && (
+											<FieldError>{fields.countryOfIssueId.errors}</FieldError>
+										)}
+									</Field>
+								)}
 							</div>
 						</fieldset>
 
@@ -257,7 +281,18 @@ export function ParticipantInfoEditor({
 								</Field>
 								<Field>
 									<Label htmlFor={fields.jobTitle.id}>Job Title</Label>
-									<InputField meta={fields.jobTitle} type="text" />
+									{jobTitles ? (
+										<SelectField
+											meta={fields.jobTitle}
+											items={jobTitles.map(jobTitle => ({
+												name: jobTitle,
+												value: jobTitle,
+											}))}
+											placeholder="Select"
+										/>
+									) : (
+										<InputField meta={fields.jobTitle} type="text" />
+									)}
 									{fields.jobTitle.errors && (
 										<FieldError>{fields.jobTitle.errors}</FieldError>
 									)}
@@ -294,6 +329,13 @@ export function ParticipantInfoEditor({
 									/>
 									{fields.email.errors && (
 										<FieldError>{fields.email.errors}</FieldError>
+									)}
+								</Field>
+								<Field>
+									<Label htmlFor={fields.telephone.id}>Phone Number</Label>
+									<InputField meta={fields.telephone} type="tel" />
+									{fields.telephone.errors && (
+										<FieldError>{fields.telephone.errors}</FieldError>
 									)}
 								</Field>
 							</div>

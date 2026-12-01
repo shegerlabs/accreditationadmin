@@ -34,6 +34,8 @@ export const ParticipantInfoSchema = z
 			.regex(/^[a-zA-Z0-9- ]+$/, { message: 'Invalid ID/passport number' })
 			.transform(value => value.replace(/[- ]/g, '').toUpperCase()),
 		passportExpiry: z.date().optional(),
+		// Optional: registrations made before the portal asked for it have none.
+		countryOfIssueId: z.string().optional(),
 		organization: z
 			.string({ required_error: 'Organization is required' })
 			.max(200, { message: 'Organization is too long' })
@@ -53,6 +55,11 @@ export const ParticipantInfoSchema = z
 			.max(100, { message: 'Email is too long' })
 			.transform(value => value.toLowerCase())
 			.optional(),
+		telephone: z
+			.string()
+			.max(30, { message: 'Phone Number is too long' })
+			.regex(/^\+?[0-9\s().-]+$/, { message: 'Phone Number is invalid' })
+			.optional(),
 	})
 	.superRefine((data, ctx) => {
 		if (!data.passportNumber) {
@@ -70,5 +77,49 @@ export const ParticipantInfoSchema = z
 			})
 		}
 	})
+
+// Support staff register with their participant type as their job title;
+// staff then record which kind of support staff they are.
+const SUPPORT_STAFF_TYPE = 'Support Staff'
+const SUPPORT_STAFF_JOB_TITLES = [
+	'Driver',
+	'Service Officer',
+	'IT Support',
+	'Multimedia Support',
+	'Admin Assistants',
+	'Legal Assistants',
+	'General Assistants',
+	'Legislative Clerks',
+	'Hansard Support',
+	'Documentation Assistants',
+]
+
+export function isSupportStaffJobTitle(jobTitle: string) {
+	return SUPPORT_STAFF_JOB_TITLES.includes(jobTitle)
+}
+
+/**
+ * The job titles a participant of this type is limited to, or null when the
+ * job title is free text. The current one stays on offer, so saving an
+ * untouched form never changes it.
+ */
+export function jobTitleChoices(
+	participantTypeName: string | undefined,
+	currentJobTitle: string,
+) {
+	if (
+		participantTypeName?.trim().toLowerCase() !==
+		SUPPORT_STAFF_TYPE.toLowerCase()
+	) {
+		return null
+	}
+	return [
+		...new Set([
+			currentJobTitle,
+			SUPPORT_STAFF_TYPE,
+			...SUPPORT_STAFF_JOB_TITLES,
+		]),
+	]
+}
 
 export type ParticipantInfo = z.infer<typeof ParticipantInfoSchema>

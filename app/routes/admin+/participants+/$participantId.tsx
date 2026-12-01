@@ -50,6 +50,11 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
 					name: true,
 				},
 			},
+			countryOfIssue: {
+				select: {
+					name: true,
+				},
+			},
 			participantType: {
 				include: {
 					templates: {
@@ -120,6 +125,7 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
 		passportNumber: participant.passportNumber,
 		identityDocumentType: participant.identityDocumentType,
 		passportExpiry: participant.passportExpiry,
+		countryOfIssue: participant.countryOfIssue?.name ?? null,
 	}
 
 	const professionalInfo = {
@@ -412,6 +418,10 @@ export default function ParticipantProfile() {
 											: 'N/A',
 									},
 								]),
+						{
+							label: 'Country of Issue',
+							value: general.countryOfIssue ?? 'N/A',
+						},
 					]}
 				/>
 				<InfoCard

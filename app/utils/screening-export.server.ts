@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { type ExportParticipant } from '~/utils/participant-export.server'
+import { isSupportStaffJobTitle } from '~/utils/participant-info'
 
 // Modelled on the security screening template: red bold headers above the
 // rows. Either a workbook per organisation, each with the template's "Company
@@ -12,12 +13,9 @@ type Column = {
 	date?: boolean
 }
 
-// The portal only accepts a national ID from South Africans, so an ID number
-// means South African whatever nationality was picked.
 const hasNationalId = (p: ExportParticipant) =>
 	p.identityDocumentType === 'NATIONAL_ID'
-const nationality = (p: ExportParticipant) =>
-	hasNationalId(p) ? 'South Africa' : (p.nationality?.name ?? '')
+const nationality = (p: ExportParticipant) => p.nationality?.name ?? ''
 
 const columns: Column[] = [
 	{ header: 'Family Name/ Surname', width: 24, value: p => p.familyName },
@@ -39,9 +37,16 @@ const columns: Column[] = [
 		value: p => (hasNationalId(p) ? '' : p.passportNumber),
 	},
 	{ header: 'Date of Birth', width: 14, value: p => p.dateOfBirth, date: true },
-	// The portal doesn't ask for the issuing country; a passport is normally
-	// issued by the holder's country of nationality.
-	{ header: 'Country of Issue', width: 18, value: nationality },
+	// Registrations made before the portal asked for the issuing country have
+	// none recorded. The portal only accepts a national ID from South Africa,
+	// and a passport is normally issued by the holder's country of nationality.
+	{
+		header: 'Country of Issue',
+		width: 18,
+		value: p =>
+			p.countryOfIssue?.name ??
+			(hasNationalId(p) ? 'South Africa' : nationality(p)),
+	},
 	{
 		header: 'Passport Expiry Date',
 		width: 16,
@@ -60,19 +65,20 @@ const columns: Column[] = [
 ]
 
 // Support staff and interpreters work for the parliament itself, so they are
-// screened as one organisation and function whatever they typed when
-// registering.
-const SUPPORT_STAFF_TYPE = 'support staff and interpreters'
+// screened under it. Their function is the job title staff picked for them,
+// or else their participant type, whatever they typed when registering.
+const PARLIAMENT_STAFF_TYPES = ['support staff', 'interpreter', 'interpreters']
 function forScreening(participants: ExportParticipant[]) {
-	return participants.map(p =>
-		p.participantType?.name.trim().toLowerCase() === SUPPORT_STAFF_TYPE
+	return participants.map(p => {
+		const type = p.participantType?.name.trim()
+		return type && PARLIAMENT_STAFF_TYPES.includes(type.toLowerCase())
 			? {
 					...p,
 					organization: 'Pan-African Parliament',
-					jobTitle: 'Support Staff',
+					jobTitle: isSupportStaffJobTitle(p.jobTitle) ? p.jobTitle : type,
 				}
-			: p,
-	)
+			: p
+	})
 }
 
 const red = { argb: 'FFFF0000' }

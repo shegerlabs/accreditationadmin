@@ -27,6 +27,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 			orderBy: { name: 'asc' },
 		}),
 		prisma.country.findMany({
+			where: { issuerOnly: false },
 			select: {
 				id: true,
 				name: true,

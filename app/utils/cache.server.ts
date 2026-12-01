@@ -24,6 +24,8 @@ function isExpired(timestamp: number): boolean {
 
 async function fetchCountries() {
 	return prisma.country.findMany({
+		// Issuing organisations are not a nationality or a country to filter by.
+		where: { issuerOnly: false },
 		select: {
 			id: true,
 			name: true,
