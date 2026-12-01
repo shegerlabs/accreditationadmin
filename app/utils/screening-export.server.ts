@@ -12,6 +12,13 @@ type Column = {
 	date?: boolean
 }
 
+// The portal only accepts a national ID from South Africans, so an ID number
+// means South African whatever nationality was picked.
+const hasNationalId = (p: ExportParticipant) =>
+	p.identityDocumentType === 'NATIONAL_ID'
+const nationality = (p: ExportParticipant) =>
+	hasNationalId(p) ? 'South Africa' : (p.nationality?.name ?? '')
+
 const columns: Column[] = [
 	{ header: 'Family Name/ Surname', width: 24, value: p => p.familyName },
 	{ header: 'Full First Name', width: 22, value: p => p.firstName },
@@ -20,20 +27,25 @@ const columns: Column[] = [
 	{ header: 'Organisation', width: 28, value: p => p.organization },
 	{ header: 'Function', width: 24, value: p => p.jobTitle },
 	{ header: 'Gender', width: 10, value: p => p.gender },
-	{ header: 'Nationality', width: 18, value: p => p.nationality?.name ?? '' },
-	{ header: 'Passport Number', width: 20, value: p => p.passportNumber },
+	{ header: 'Nationality', width: 18, value: nationality },
+	{
+		header: 'ID Number',
+		width: 20,
+		value: p => (hasNationalId(p) ? p.passportNumber : ''),
+	},
+	{
+		header: 'Passport Number',
+		width: 20,
+		value: p => (hasNationalId(p) ? '' : p.passportNumber),
+	},
 	{ header: 'Date of Birth', width: 14, value: p => p.dateOfBirth, date: true },
 	// The portal doesn't ask for the issuing country; a passport is normally
 	// issued by the holder's country of nationality.
-	{
-		header: 'Country of Issue',
-		width: 18,
-		value: p => p.nationality?.name ?? '',
-	},
+	{ header: 'Country of Issue', width: 18, value: nationality },
 	{
 		header: 'Passport Expiry Date',
 		width: 16,
-		value: p => p.passportExpiry,
+		value: p => (hasNationalId(p) ? null : p.passportExpiry),
 		date: true,
 	},
 	{ header: 'Email', width: 30, value: p => p.email ?? '' },
@@ -46,6 +58,22 @@ const columns: Column[] = [
 	{ header: 'Category', width: 22, value: p => p.participantType?.name ?? '' },
 	{ header: 'Registration Code', width: 20, value: p => p.registrationCode },
 ]
+
+// Support staff and interpreters work for the parliament itself, so they are
+// screened as one organisation and function whatever they typed when
+// registering.
+const SUPPORT_STAFF_TYPE = 'support staff and interpreters'
+function forScreening(participants: ExportParticipant[]) {
+	return participants.map(p =>
+		p.participantType?.name.trim().toLowerCase() === SUPPORT_STAFF_TYPE
+			? {
+					...p,
+					organization: 'Pan-African Parliament',
+					jobTitle: 'Support Staff',
+				}
+			: p,
+	)
+}
 
 const red = { argb: 'FFFF0000' }
 const thin = { style: 'thin' as const, color: { argb: 'FFBFBFBF' } }
@@ -172,7 +200,9 @@ export async function createScreeningWorkbook(
 		workbook,
 		'Screening list',
 		null,
-		groupByOrganisation(participants).flatMap(([, members]) => members),
+		groupByOrganisation(forScreening(participants)).flatMap(
+			([, members]) => members,
+		),
 	)
 	return Buffer.from(await workbook.xlsx.writeBuffer())
 }
@@ -199,7 +229,9 @@ export async function createScreeningWorkbooks(
 ) {
 	const used = new Set<string>()
 	const files: { name: string; content: Buffer }[] = []
-	for (const [organization, members] of groupByOrganisation(participants)) {
+	for (const [organization, members] of groupByOrganisation(
+		forScreening(participants),
+	)) {
 		const workbook = newWorkbook()
 		addScreeningSheet(
 			workbook,

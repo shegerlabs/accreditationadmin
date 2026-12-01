@@ -10,6 +10,7 @@ const exportSelect = {
 	familyName: true,
 	gender: true,
 	dateOfBirth: true,
+	identityDocumentType: true,
 	passportNumber: true,
 	passportExpiry: true,
 	organization: true,
