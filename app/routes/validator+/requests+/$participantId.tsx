@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Action } from '@prisma/client'
 import { ActionFunctionArgs, json, LoaderFunctionArgs } from '@remix-run/node'
 import { Link, Outlet, useLoaderData, useSearchParams } from '@remix-run/react'
@@ -16,7 +17,11 @@ import {
 } from 'lucide-react'
 import { parseWithZod } from '@conform-to/zod'
 import { z } from 'zod'
-import { DocumentPreview } from '~/components/document-preview'
+import {
+	type CheckDocument,
+	DocumentCheckDialog,
+} from '~/components/document-check-dialog'
+import { DocumentPreviewButton } from '~/components/document-preview'
 import { Avatar, AvatarFallback, AvatarImage } from '~/components/ui/avatar'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -323,7 +328,7 @@ export default function ParticipantProfile() {
 
 	const documents = [
 		{
-			type: 'PHOTO',
+			type: 'PHOTO' as const,
 			label: 'Photo',
 			icon: FileImage,
 			link: photoLink,
@@ -331,7 +336,7 @@ export default function ParticipantProfile() {
 			color: 'bg-violet-500',
 		},
 		{
-			type: 'PASSPORT',
+			type: 'PASSPORT' as const,
 			label: 'ID/Passport',
 			icon: FileText,
 			link: passportLink,
@@ -339,7 +344,7 @@ export default function ParticipantProfile() {
 			color: 'bg-blue-500',
 		},
 		{
-			type: 'LETTER',
+			type: 'LETTER' as const,
 			label: 'Invitation Letter',
 			icon: FileCheck,
 			link: letterLink,
@@ -347,10 +352,21 @@ export default function ParticipantProfile() {
 			color: 'bg-emerald-500',
 		},
 	]
+	const [openDocument, setOpenDocument] = useState<
+		CheckDocument['type'] | null
+	>(null)
 
 	return (
 		<div className="container mx-auto px-4">
 			<Outlet />
+			<DocumentCheckDialog
+				documents={documents.flatMap(({ type, label, link, doc }) =>
+					doc ? [{ type, label, url: link, contentType: doc.contentType }] : [],
+				)}
+				details={{ ...professional, ...general }}
+				openType={openDocument}
+				onOpenTypeChange={setOpenDocument}
+			/>
 
 			{/* Header Card */}
 			<div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-emerald-400 via-green-400 to-teal-400 p-[1px] shadow-sm">
@@ -494,19 +510,11 @@ export default function ParticipantProfile() {
 								({ type, label, icon: Icon, link, doc, color }) => (
 									<div key={type}>
 										{doc ? (
-											<DocumentPreview
-												title={`${general.firstName} ${general.familyName} - ${label}`}
-												documentUrl={link}
-												contentType={doc.contentType}
-												onDownload={() => {
-													const downloadLink = document.createElement('a')
-													downloadLink.href = link
-													downloadLink.download = `${label.toLowerCase()}.${doc.contentType.split('/')[1] || 'file'}`
-													downloadLink.click()
-												}}
+											<DocumentPreviewButton
 												type={label}
 												icon={Icon}
 												color={color}
+												onClick={() => setOpenDocument(type)}
 											/>
 										) : (
 											<div className="flex items-center gap-3 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50/50 px-3 py-2 text-slate-400">

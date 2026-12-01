@@ -20,6 +20,37 @@ interface DocumentPreviewProps {
 	color?: string
 }
 
+/** The tile that opens a document. */
+export function DocumentPreviewButton({
+	type,
+	icon: Icon = FileIcon,
+	color = 'bg-slate-500',
+	onClick,
+}: Pick<DocumentPreviewProps, 'type' | 'icon' | 'color'> & {
+	onClick: () => void
+}) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			className="flex w-full items-center gap-3 rounded-lg border bg-white px-3 py-2 shadow-sm transition-colors hover:bg-slate-50"
+		>
+			<div
+				className={cn(
+					'flex h-8 w-8 items-center justify-center rounded-lg',
+					color,
+				)}
+			>
+				<Icon className="h-4 w-4 text-white" />
+			</div>
+			<div className="text-left">
+				<p className="text-sm font-medium text-slate-700">{type}</p>
+				<p className="text-xs text-slate-500">Click to preview</p>
+			</div>
+		</button>
+	)
+}
+
 export function DocumentPreview({
 	title,
 	documentUrl,
@@ -43,24 +74,12 @@ export function DocumentPreview({
 
 	return (
 		<>
-			<button
-				type="button"
+			<DocumentPreviewButton
+				type={type}
+				icon={Icon}
+				color={color}
 				onClick={() => setIsOpen(true)}
-				className="flex w-full items-center gap-3 rounded-lg border bg-white px-3 py-2 shadow-sm transition-colors hover:bg-slate-50"
-			>
-				<div
-					className={cn(
-						'flex h-8 w-8 items-center justify-center rounded-lg',
-						color,
-					)}
-				>
-					<Icon className="h-4 w-4 text-white" />
-				</div>
-				<div className="text-left">
-					<p className="text-sm font-medium text-slate-700">{type}</p>
-					<p className="text-xs text-slate-500">Click to preview</p>
-				</div>
-			</button>
+			/>
 
 			<Dialog open={isOpen} onOpenChange={setIsOpen}>
 				<DialogContent
