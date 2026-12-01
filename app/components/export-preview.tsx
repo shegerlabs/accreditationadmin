@@ -32,7 +32,7 @@ export function ExportPreview({
 }: {
 	preview: {
 		headers: string[]
-		rows: { id: string; alreadyPrinted: boolean; cells: string[] }[]
+		rows: { id: string; isNew: boolean; cells: string[] }[]
 		total: number
 		organisations: number
 		alreadyPrinted: number
@@ -138,15 +138,15 @@ export function ExportPreview({
 							{warning}
 						</p>
 					)}
-					{alreadyPrinted > 0 && (
+					{alreadyPrinted < total && (
 						<p className="flex items-center gap-2 text-sm text-muted-foreground">
 							<span
 								aria-hidden
 								className="h-4 w-4 shrink-0 rounded-sm border border-yellow-300 bg-yellow-100"
 							/>
-							{alreadyPrinted === total
-								? `All ${total} were already printed, and are highlighted in the file.`
-								: `${alreadyPrinted} of ${total} were already printed, and are highlighted here and in the file. The other ${total - alreadyPrinted} are new, and come first.`}
+							{alreadyPrinted === 0
+								? `All ${total} are new (not printed yet), and are highlighted here and in the file.`
+								: `${total - alreadyPrinted} of ${total} are new (not printed yet). They come first, highlighted here and in the file. The other ${alreadyPrinted} were already printed.`}
 						</p>
 					)}
 					{/* w-0 min-w-full: the wide table scrolls inside the card instead of
@@ -168,7 +168,7 @@ export function ExportPreview({
 									<TableRow
 										key={row.id}
 										className={
-											row.alreadyPrinted
+											row.isNew
 												? 'bg-yellow-100 hover:bg-yellow-100 dark:bg-yellow-950 dark:hover:bg-yellow-950'
 												: undefined
 										}

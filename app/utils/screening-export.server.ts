@@ -10,10 +10,11 @@ import { isSupportStaffJobTitle } from '~/utils/participant-info'
 // rows. Either a workbook per organisation, each with the template's "Company
 // Name" block across rows 1-2, or everyone on one sheet without that block.
 //
-// Rows of people whose badge was already printed when the file was made are
-// filled yellow and listed after everyone else, so a repeat export shows who
-// is new since the last one at the top. Printers mark people as printed only
-// after the file is made, so the people it prints are still new in that file.
+// Rows of people whose badge was not yet printed when the file was made are
+// filled yellow and listed first; those already printed follow, unfilled. So
+// a repeat export shows who is new since the last one. Printers mark people
+// as printed only after the file is made, so the people it prints are still
+// new in that file.
 
 type Column = {
 	header: string
@@ -69,6 +70,7 @@ const columns: Column[] = [
 		width: 40,
 		value: p => [p.address, p.city, p.country?.name].filter(Boolean).join(', '),
 	},
+	{ header: 'Category', width: 22, value: p => p.participantType?.name ?? '' },
 ]
 
 // Support staff, interpreters and translators work for the parliament itself, so they are
@@ -91,7 +93,7 @@ function forScreening(participants: ExportParticipant[]) {
 const red = { argb: 'FFFF0000' }
 const thin = { style: 'thin' as const, color: { argb: 'FFBFBFBF' } }
 const thick = { style: 'thick' as const }
-const alreadyPrintedFill: ExcelJS.Fill = {
+const newFill: ExcelJS.Fill = {
 	type: 'pattern',
 	pattern: 'solid',
 	fgColor: { argb: 'FFFFF2CC' },
@@ -195,7 +197,7 @@ function addScreeningSheet(
 			cell.border = { top: thin, left: thin, bottom: thin, right: thin }
 			cell.alignment = { vertical: 'middle', wrapText: true }
 			if (column.date) cell.numFmt = 'dd/mm/yyyy'
-			if (alreadyPrinted(participant)) cell.fill = alreadyPrintedFill
+			if (!alreadyPrinted(participant)) cell.fill = newFill
 		})
 	}
 
@@ -271,7 +273,7 @@ export const PREVIEW_ROWS = 200
 /**
  * What the single-sheet workbook will contain, as text: the same columns,
  * values and order, cut to the first `limit` rows. `alreadyPrinted` counts
- * the rows the file highlights, across the whole list.
+ * the rows the file leaves unhighlighted, across the whole list.
  */
 export function previewScreeningList(
 	participants: ExportParticipant[],
@@ -286,7 +288,7 @@ export function previewScreeningList(
 		alreadyPrinted: ordered.filter(alreadyPrinted).length,
 		rows: ordered.slice(0, limit).map(participant => ({
 			id: participant.id,
-			alreadyPrinted: alreadyPrinted(participant),
+			isNew: !alreadyPrinted(participant),
 			cells: columns.map(column => {
 				const value = column.value(participant)
 				return value instanceof Date ? formatExportDate(value) : (value ?? '')
