@@ -6,7 +6,7 @@ import { AuthenticityTokenInput } from 'remix-utils/csrf/react'
 import { HoneypotInputs } from 'remix-utils/honeypot/react'
 import { z } from 'zod'
 import { CheckboxGroupField } from '~/components/conform/CheckboxGroupField'
-import { SelectField } from '~/components/conform/SelectField'
+import { SearchableSelect } from '~/components/ui/searchable-select'
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
 import { ErrorDisplay, GeneralErrorBoundary } from '~/components/error-boundary'
 import { ErrorList, Field } from '~/components/forms'
@@ -301,13 +301,16 @@ export default function EditDetailsDialog() {
 						{/* Participant Type */}
 						<Field>
 							<Label htmlFor={fields.participantTypeId.id}>Participant Type</Label>
-							<SelectField
-								meta={fields.participantTypeId}
-								items={participantTypes.map(pt => ({
-									name: pt.name,
+							<SearchableSelect
+								id={fields.participantTypeId.id}
+								name={fields.participantTypeId.name}
+								value={fields.participantTypeId.initialValue}
+								options={participantTypes.map(pt => ({
 									value: pt.id,
+									label: pt.name,
 								}))}
 								placeholder="Select participant type"
+								searchPlaceholder="Search participant types…"
 							/>
 						</Field>
 

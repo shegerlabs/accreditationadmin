@@ -44,6 +44,10 @@ export function SearchableSelect({
 	const [value, setValue] = React.useState(initial ?? '')
 	const [query, setQuery] = React.useState('')
 	const [active, setActive] = React.useState(0)
+	// Inside a dialog the list is mounted in the dialog itself: a dialog keeps
+	// focus within its own content, and would pull it back out of the search box.
+	const [dialog, setDialog] = React.useState<Element | null>(null)
+	const triggerRef = React.useRef<HTMLButtonElement>(null)
 	const inputRef = React.useRef<HTMLInputElement>(null)
 	const listRef = React.useRef<HTMLUListElement>(null)
 	const searchRef = React.useRef<HTMLInputElement>(null)
@@ -84,6 +88,7 @@ export function SearchableSelect({
 				onOpenChange={o => {
 					setOpen(o)
 					if (o) {
+						setDialog(triggerRef.current?.closest('[role="dialog"]') ?? null)
 						setQuery('')
 						setActive(Math.max(0, options.indexOf(selected!)))
 					}
@@ -91,6 +96,7 @@ export function SearchableSelect({
 			>
 				<PopoverTrigger asChild>
 					<button
+						ref={triggerRef}
 						type="button"
 						id={id}
 						role="combobox"
@@ -111,6 +117,7 @@ export function SearchableSelect({
 					</button>
 				</PopoverTrigger>
 				<PopoverContent
+					container={dialog}
 					align="start"
 					className="w-[var(--radix-popover-trigger-width)] min-w-[16rem] p-0"
 					onOpenAutoFocus={e => {
