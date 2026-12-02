@@ -317,7 +317,7 @@ export default function PrinterRequestsRoute() {
 													)
 												}
 											>
-												A file per organisation (ZIP)
+												A file per participant type (ZIP)
 											</DropdownMenuItem>
 										</DropdownMenuSubContent>
 									</DropdownMenuSub>

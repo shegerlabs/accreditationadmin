@@ -7,8 +7,8 @@ import {
 import { isSupportStaffJobTitle } from '~/utils/participant-info'
 
 // Modelled on the security screening template: red bold headers above the
-// rows. Either a workbook per organisation, each with the template's "Company
-// Name" block across rows 1-2, or everyone on one sheet without that block.
+// rows. Either everyone on one sheet, or a workbook per participant type
+// (category), each laid out the same way.
 //
 // Rows of people whose badge was not yet printed when the file was made are
 // filled yellow and listed first; those already printed follow, unfilled. So
@@ -92,7 +92,6 @@ function forScreening(participants: ExportParticipant[]) {
 
 const red = { argb: 'FFFF0000' }
 const thin = { style: 'thin' as const, color: { argb: 'FFBFBFBF' } }
-const thick = { style: 'thick' as const }
 const newFill: ExcelJS.Fill = {
 	type: 'pattern',
 	pattern: 'solid',
@@ -118,30 +117,23 @@ function initials(firstName: string) {
 }
 
 /** Excel sheet names: at most 31 characters, none of []:*?/\, unique. */
-function sheetName(organization: string, used: Set<string>) {
-	const base =
-		organization
+function sheetName(participantType: string) {
+	return (
+		participantType
 			.replace(/[[\]:*?/\\]/g, ' ')
 			.replace(/\s+/g, ' ')
 			.trim()
 			.slice(0, 31)
-			.trim() || 'No organisation'
-	let name = base
-	for (let n = 2; used.has(name.toLowerCase()); n++) {
-		const suffix = ` (${n})`
-		name = base.slice(0, 31 - suffix.length) + suffix
-	}
-	used.add(name.toLowerCase())
-	return name
+			.trim() || NO_TYPE
+	)
 }
 
 function addScreeningSheet(
 	workbook: ExcelJS.Workbook,
 	name: string,
-	organization: string | null,
 	participants: ExportParticipant[],
 ) {
-	const headerRowNumber = organization === null ? 1 : 3
+	const headerRowNumber = 1
 	const sheet = workbook.addWorksheet(name, {
 		views: [{ state: 'frozen', ySplit: headerRowNumber }],
 		pageSetup: {
@@ -153,27 +145,6 @@ function addScreeningSheet(
 		},
 	})
 	sheet.columns = columns.map(c => ({ width: c.width }))
-
-	if (organization !== null) {
-		sheet.mergeCells('A1:A2')
-		sheet.mergeCells('B1:E2')
-		const label = sheet.getCell('A1')
-		label.value = 'Company Name'
-		label.font = { name: 'Times New Roman', size: 16, bold: true, color: red }
-		const company = sheet.getCell('B1')
-		company.value = organization
-		company.font = { name: 'Arial', size: 14, bold: true }
-		for (const cell of [label, company]) {
-			cell.alignment = {
-				vertical: 'middle',
-				horizontal: 'center',
-				wrapText: true,
-			}
-			cell.border = { top: thick, left: thick, bottom: thick, right: thick }
-		}
-		sheet.getRow(1).height = 24
-		sheet.getRow(2).height = 24
-	}
 
 	const headerRow = sheet.getRow(headerRowNumber)
 	headerRow.height = 43.5
@@ -216,6 +187,24 @@ function groupByOrganisation(participants: ExportParticipant[]) {
 	return [...byOrganisation.entries()].sort(([a], [b]) => a.localeCompare(b))
 }
 
+const NO_TYPE = 'No category'
+
+function groupByParticipantType(participants: ExportParticipant[]) {
+	const byType = new Map<string, ExportParticipant[]>()
+	for (const participant of participants) {
+		const key = participant.participantType?.name.trim() || NO_TYPE
+		byType.set(key, [...(byType.get(key) ?? []), participant])
+	}
+	return [...byType.entries()].sort(([a], [b]) => a.localeCompare(b))
+}
+
+/** The new people ordered by organisation, then those already printed. */
+function inListOrder(participants: ExportParticipant[]) {
+	return newFirst(
+		groupByOrganisation(participants).flatMap(([, members]) => members),
+	)
+}
+
 function newWorkbook() {
 	const workbook = new ExcelJS.Workbook()
 	workbook.created = new Date()
@@ -233,12 +222,7 @@ export async function createScreeningWorkbook(
 	addScreeningSheet(
 		workbook,
 		'Screening list',
-		null,
-		newFirst(
-			groupByOrganisation(forScreening(participants)).flatMap(
-				([, members]) => members,
-			),
-		),
+		inListOrder(forScreening(participants)),
 	)
 	return Buffer.from(await workbook.xlsx.writeBuffer())
 }
@@ -298,39 +282,41 @@ export function previewScreeningList(
 }
 
 /** File names: no characters Windows or macOS reject, unique ignoring case. */
-function fileName(organization: string, used: Set<string>) {
+function fileName(participantType: string, used: Set<string>) {
 	const base =
-		organization
+		participantType
 			.replace(/[<>:"/\\|?*]/g, ' ')
 			.replace(/\s+/g, ' ')
 			.trim()
 			.replace(/^\.+|\.+$/g, '')
 			.slice(0, 100)
-			.trim() || 'No organisation'
+			.trim() || NO_TYPE
 	let name = base
 	for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} (${n})`
 	used.add(name.toLowerCase())
 	return `${name}.xlsx`
 }
 
-/** A separate workbook per organisation, each with a single sheet. */
+/**
+ * A separate workbook per participant type, each with a single sheet in the
+ * same order as the one-file list.
+ */
 export async function createScreeningWorkbooks(
 	participants: ExportParticipant[],
 ) {
 	const used = new Set<string>()
 	const files: { name: string; content: Buffer }[] = []
-	for (const [organization, members] of groupByOrganisation(
+	for (const [participantType, members] of groupByParticipantType(
 		forScreening(participants),
 	)) {
 		const workbook = newWorkbook()
 		addScreeningSheet(
 			workbook,
-			sheetName(organization, new Set()),
-			organization,
-			newFirst(members),
+			sheetName(participantType),
+			inListOrder(members),
 		)
 		files.push({
-			name: fileName(organization, used),
+			name: fileName(participantType, used),
 			content: Buffer.from(await workbook.xlsx.writeBuffer()),
 		})
 	}

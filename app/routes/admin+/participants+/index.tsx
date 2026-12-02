@@ -335,7 +335,7 @@ export default function IndexRoute() {
 															{ files: 'separate' },
 														)}
 													>
-														A file per organisation (ZIP)
+														A file per participant type (ZIP)
 													</a>
 												</DropdownMenuItem>
 											</DropdownMenuSubContent>

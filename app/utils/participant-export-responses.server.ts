@@ -83,7 +83,7 @@ function isUnfiltered(url: URL) {
 
 /**
  * The screening list as Excel. `?files=separate` gives a ZIP with one workbook
- * per organisation instead of one workbook with everyone on a single sheet.
+ * per participant type instead of one workbook with everyone on a single sheet.
  */
 export async function screeningExportResponse({
 	request,

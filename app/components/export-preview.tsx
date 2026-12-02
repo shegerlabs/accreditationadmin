@@ -92,7 +92,7 @@ export function ExportPreview({
 												onDownload(downloadUrl({ files: 'separate' }))
 											}
 										>
-											<Download className="h-4 w-4" />A file per organisation
+											<Download className="h-4 w-4" />A file per participant type
 											(ZIP)
 										</Button>
 										<Button
@@ -114,7 +114,7 @@ export function ExportPreview({
 											asChild
 										>
 											<a href={downloadUrl({ files: 'separate' })}>
-												<Download className="h-4 w-4" />A file per organisation
+												<Download className="h-4 w-4" />A file per participant type
 												(ZIP)
 											</a>
 										</Button>
