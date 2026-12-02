@@ -300,7 +300,7 @@ function fileName(participantType: string, stamp: string, used: Set<string>) {
 /**
  * A separate workbook per participant type, each with a single sheet in the
  * same order as the one-file list. Each is named after its type and `stamp`,
- * when the export was made, e.g. "Media_12-02_14-30.xlsx".
+ * when the export was made, e.g. "Media_12-02_14h30m.xlsx".
  */
 export async function createScreeningWorkbooks(
 	participants: ExportParticipant[],

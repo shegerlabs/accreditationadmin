@@ -86,7 +86,7 @@ function isFilteredByTypeOnly(url: URL) {
 // time there rather than the server's.
 const STAMP_TIME_ZONE = 'Africa/Johannesburg'
 
-/** When the export was made: year, month-day and hour-minute, e.g. 2026, 12-02 and 14-30. */
+/** When the export was made: year, month-day and hour-minute, e.g. 2026, 12-02 and 14h30m. */
 function exportStamp() {
 	const parts = new Intl.DateTimeFormat('en-GB', {
 		timeZone: STAMP_TIME_ZONE,
@@ -101,7 +101,7 @@ function exportStamp() {
 	return {
 		year: part('year'),
 		day: `${part('month')}-${part('day')}`,
-		time: `${part('hour')}-${part('minute')}`,
+		time: `${part('hour')}h${part('minute')}m`,
 	}
 }
 
@@ -131,7 +131,7 @@ export async function screeningExportResponse({
 	const fileBase = `${fileName}_${exportFileDate()}`
 
 	if (separate) {
-		// e.g. All_2026-12-02.zip holding Media_12-02_14-30.xlsx
+		// e.g. All_2026-12-02.zip holding Media_12-02_14h30m.xlsx
 		const { year, day, time } = exportStamp()
 		const files = await createScreeningWorkbooks(participants, `${day}_${time}`)
 
