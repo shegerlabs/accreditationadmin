@@ -282,7 +282,7 @@ export function previewScreeningList(
 }
 
 /** File names: no characters Windows or macOS reject, unique ignoring case. */
-function fileName(participantType: string, used: Set<string>) {
+function fileName(participantType: string, stamp: string, used: Set<string>) {
 	const base =
 		participantType
 			.replace(/[<>:"/\\|?*]/g, ' ')
@@ -294,15 +294,17 @@ function fileName(participantType: string, used: Set<string>) {
 	let name = base
 	for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} (${n})`
 	used.add(name.toLowerCase())
-	return `${name}.xlsx`
+	return `${name}_${stamp}.xlsx`
 }
 
 /**
  * A separate workbook per participant type, each with a single sheet in the
- * same order as the one-file list.
+ * same order as the one-file list. Each is named after its type and `stamp`,
+ * when the export was made, e.g. "Media_12-02_14-30.xlsx".
  */
 export async function createScreeningWorkbooks(
 	participants: ExportParticipant[],
+	stamp: string,
 ) {
 	const used = new Set<string>()
 	const files: { name: string; content: Buffer }[] = []
@@ -316,7 +318,7 @@ export async function createScreeningWorkbooks(
 			inListOrder(members),
 		)
 		files.push({
-			name: fileName(participantType, used),
+			name: fileName(participantType, stamp, used),
 			content: Buffer.from(await workbook.xlsx.writeBuffer()),
 		})
 	}

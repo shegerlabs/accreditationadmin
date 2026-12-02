@@ -64,21 +64,45 @@ function zipResponse(
 }
 
 /**
- * Whether the export link carries no search, filter or ticked rows, so the
- * file is the whole list. Anything in the query string narrows the list,
- * except paging, the download's own `files` option and the filters' "show
- * everything" values (the printer's Status filter spells its one `any`).
+ * Whether the participant type filter is the only thing narrowing the list:
+ * no search, other filter or ticked rows. Paging, the download's own `files`
+ * option and the filters' "show everything" values narrow nothing (the
+ * printer's Status filter spells its one `any`).
  */
-function isUnfiltered(url: URL) {
-	const notFilters = ['files', 'page', 'pageSize']
-	return [...url.searchParams].every(
-		([name, value]) =>
-			notFilters.includes(name) ||
-			value === '' ||
-			value === 'all' ||
-			(name === 'status' && value === 'any') ||
-			(name === 'deleted' && value === 'active'),
-	)
+function isFilteredByTypeOnly(url: URL) {
+	const narrows = (name: string, value: string) =>
+		!['files', 'page', 'pageSize'].includes(name) &&
+		value !== '' &&
+		value !== 'all' &&
+		!(name === 'status' && value === 'any') &&
+		!(name === 'deleted' && value === 'active')
+	const filters = [...url.searchParams]
+		.filter(([name, value]) => narrows(name, value))
+		.map(([name]) => name)
+	return filters.length > 0 && filters.every(n => n === 'participantTypeId')
+}
+
+// The event runs in South Africa, so the screening ZIP and its files carry the
+// time there rather than the server's.
+const STAMP_TIME_ZONE = 'Africa/Johannesburg'
+
+/** When the export was made: year, month-day and hour-minute, e.g. 2026, 12-02 and 14-30. */
+function exportStamp() {
+	const parts = new Intl.DateTimeFormat('en-GB', {
+		timeZone: STAMP_TIME_ZONE,
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23',
+	}).formatToParts(new Date())
+	const part = (type: string) => parts.find(p => p.type === type)?.value ?? ''
+	return {
+		year: part('year'),
+		day: `${part('month')}-${part('day')}`,
+		time: `${part('hour')}-${part('minute')}`,
+	}
 }
 
 /**
@@ -99,10 +123,17 @@ export async function screeningExportResponse({
 
 	const url = new URL(request.url)
 	const separate = url.searchParams.get('files') === 'separate'
-	const fileBase = `${isUnfiltered(url) ? 'All' : screeningFileBase(participants)}_${exportFileDate()}`
+	// Named after the participant types only when that is the one filter in
+	// use; any other export is "All", whatever else narrows it.
+	const fileName = isFilteredByTypeOnly(url)
+		? screeningFileBase(participants)
+		: 'All'
+	const fileBase = `${fileName}_${exportFileDate()}`
 
 	if (separate) {
-		const files = await createScreeningWorkbooks(participants)
+		// e.g. All_2026-12-02.zip holding Media_12-02_14-30.xlsx
+		const { year, day, time } = exportStamp()
+		const files = await createScreeningWorkbooks(participants, `${day}_${time}`)
 
 		await auditRequest({
 			request,
@@ -115,7 +146,7 @@ export async function screeningExportResponse({
 		const archive = archiver('zip', { zlib: { level: 5 } })
 		const response = zipResponse(
 			archive,
-			`${fileBase}.zip`,
+			`${fileName}_${year}-${day}.zip`,
 			await fileHeaders?.(participants.map(p => p.id)),
 		)
 		for (const file of files) archive.append(file.content, { name: file.name })
